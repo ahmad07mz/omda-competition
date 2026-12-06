@@ -127,8 +127,8 @@ E.notify = (s,n)=>{ n.id=S.seq++; n.t=S.t; s.notif.push(n); s.inbox.unshift({...
 E.builders = s=>{ const L=E.lvlOf(s); let n = L>=4?4:(L>=2?3:2); if(s.helps.extra && s.helps.extra.until>S.t) n*=2; return n; };
 E.busy = s=>s.bld.filter(b=>b.st==='build'||b.st==='up').length;
 E.moving = s=>s.bld.filter(b=>b.st==='move').length;
-E.has = (s,n)=>s.bld.some(b=>b.n===n && (b.st==='done'||b.st==='move'||b.st==='up'));
-E.hasAny = (s,n)=>s.bld.some(b=>b.n===n);
+E.has = (s,n)=>E.CROPN&&E.CROPN[n]?(s.fields||[]).some(f=>f.k===E.CROPN[n].k):s.bld.some(b=>b.n===n && (b.st==='done'||b.st==='move'||b.st==='up'));
+E.hasAny = (s,n)=>E.has(s,n)||s.bld.some(b=>b.n===n);
 E.reqMissing = (s,def)=>def.req.filter(r=>!E.has(s,r));
 E.available = s=>{ const L=E.lvlOf(s); return D.hay.filter(h=>h.lvl-1<=L && !E.hasAny(s,h.n)); };
 E.nextLocked = s=>{ const L=E.lvlOf(s); return D.hay.filter(h=>h.lvl-1===L+1).slice(0,3).map(h=>E.bn(h.n)); };
@@ -231,14 +231,16 @@ E.startMove = (s,b,x,y)=>{
 };
 // ---------- حقول الأطراف: يحرثها العمدة حول حيّه بطريقته، تنضج كل يوم ويُحصد محصولها للمخزن ----------
 // القمح والخضار والفواكه غذاء (لمحل الفواكه والمخبز وصندوق المدينة)، والبرسيم علف للحيوانات
-E.CROPS = [ {k:'wheat',n:'قمح',title:'حقل قمح',em:'🌾',by:['مزرعة'],prod:'قمح للمخبز والمدينة'}, {k:'veg',n:'خضار',title:'حقل خضار',em:'🥕',by:['مزرعة'],prod:'خضار لمحل الفواكه والمدينة'}, {k:'fruit',n:'فواكه',title:'بستان فواكه',em:'🍎',by:['مشتل','مزرعة نخيل'],prod:'فواكه لمحل الفواكه والمدينة'}, {k:'fodder',n:'برسيم (علف)',title:'حقل برسيم',em:'🌿',by:['حضيرة أبقار وأغنام','حضيرة دجاج'],prod:'علف للحظائر'} ];
+E.CROPS = [ {k:'wheat',n:'قمح',title:'حقل قمح',em:'🌾',lvl:3,req:['مزرعة'],prod:'قمح للمخبز والمدينة'}, {k:'veg',n:'خضار',title:'حقل خضار',em:'🥕',lvl:3,req:['مزرعة'],prod:'خضار لمحل الفواكه والمدينة'}, {k:'fruit',n:'فواكه',title:'بستان فواكه',em:'🍎',lvl:1,req:['مشتل'],prod:'فواكه لمحل الفواكه والمدينة'}, {k:'fodder',n:'برسيم (علف)',title:'حقل برسيم',em:'🌿',lvl:3,req:['مزرعة'],prod:'علف للحظائر'} ];
+E.CROPN = Object.fromEntries(E.CROPS.map(c=>[c.title,c]));
 E.PLOW = 3; E.STORE_MAX = 30;
-E.cropOpen = (s,k)=>{ const c=E.CROPS.find(x=>x.k===k); return !!c&&c.by.some(n=>E.has(s,n)); };
+E.cropWhy = (s,k)=>{ const c=E.CROPS.find(x=>x.k===k); if(!c) return '؟'; if(c.lvl-1>E.lvlOf(s)) return 'يُفتح في '+LEVELS[c.lvl-1].n; const m=c.req.filter(r=>!E.has(s,r)); return m.length?'يحتاج: '+m.map(E.bn).join('، '):''; };
+E.cropOpen = (s,k)=>!E.cropWhy(s,k);
 E.fieldCap = s=>s.bld.filter(b=>E.isAgri(b.n)&&(b.st==='done'||b.st==='up'||b.st==='move')).reduce((a,b)=>a+4+2*(b.up||0),0);
 E.fieldAt = (s,x,y)=>(s.fields||[]).find(f=>f.x===x&&f.y===y);
 E.fieldSpot = (s,x,y)=>{ if(!E.inEdge(s,x,y)) return 'الحقول في أطراف الحي (خارج الطريق المحيط)'; const G=E.grid(s), L=E.streetLines(G); if((x<0||x>=G)&&L.includes(y)||(y<0||y>=G)&&L.includes(x)) return 'لا حقل أمام البوابة';
   if(E.occupied(s)[x+','+y]) return 'هنا مبنى'; return ''; };
-E.plow = (s,k,x,y)=>{ x=Math.floor(x); y=Math.floor(y); if(!E.cropOpen(s,k)) return 'هذا المحصول يُفتح بمبنى زراعي'; const f=E.fieldAt(s,x,y);
+E.plow = (s,k,x,y)=>{ x=Math.floor(x); y=Math.floor(y); { const w=E.cropWhy(s,k); if(w) return w; } const f=E.fieldAt(s,x,y);
   if(f){ if(f.k===k) return 'الحقل مزروع '+E.CROPS.find(c=>c.k===k).n; f.k=k; f.t0=S.t; return ''; }
   const w=E.fieldSpot(s,x,y); if(w) return w; if((s.fields||[]).length>=E.fieldCap(s)) return 'بلغت حد حقولك ('+ar(E.fieldCap(s))+') — كل مبنى زراعي يعطيك ٤ حقول وكل تطوير ٢';
   if(s.bal<E.PLOW) return 'الحرث يكلّف '+ar(E.PLOW)+' — رصيدك لا يكفي'; s.bal-=E.PLOW; const G=E.grid(s); (s.fields=s.fields||[]).push({x,y,k,t0:S.t,rx:x>=G?x-G:null,ry:y>=G?y-G:null}); return ''; };
@@ -404,6 +406,8 @@ function aiDay(s,r){
     // تحدي
     if(S.set.chalOn && r()<s.skill){ E.chalQ(s); const q=D.q[s.chal.q]; E.answer(s, r()<0.7?q.a:q.b); }
     if(!s.hayName && r()<0.6){ s.hayName=['الوفاء','الهدى','الريان','السلام','النور','الفجر','الرحمة','الإحسان','البركة','الأمل','العزم','الصفا'][s.id%12]; E.quest(s,'name'); }
+    // يحرث حقلاً من كل محصول مفتوح ليس عنده (الحقول متطلبات لمبانٍ بعدها)
+    for(const c of E.CROPS){ if(!E.cropOpen(s,c.k)||E.has(s,c.title)||s.bal<E.PLOW) continue; const G=E.grid(s); let done=false; for(let y=-6;y<=G+5&&!done;y++) for(let x=-6;x<=G+5&&!done;x++){ if(E.fieldAt(s,x,y)||E.fieldSpot(s,x,y)) continue; if(!E.plow(s,c.k,x,y)) done=true; } }
     // يبني الأرخص المتاح
     for(let k=0;k<4;k++){ const av=E.available(s).filter(h=>!E.canBuild(s,h)).sort((a,b)=>a.p-b.p); if(!av.length) break; E.startBuild(s,av[0]); }
     // يحوّل أحياناً
