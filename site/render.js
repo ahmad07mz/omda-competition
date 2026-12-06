@@ -695,13 +695,16 @@ function cityWorld(c){ const key=c.id+'|'+E.cityHoods(c).length+'|'+E.cityGap(c)
   let [x0,z0,x1,z1]=lay.core; used.forEach(([x,z])=>{ x0=Math.min(x0,x-3.3); x1=Math.max(x1,x+3.3); z0=Math.min(z0,z-3.3); z1=Math.max(z1,z+3.3); });
   const hx=lay.core[2]+.35, hz=lay.core[3]+.35, K=lay.k;
   // الطرق: من حافة المدينة إلى مدخل كل حي بانحناءة خفيفة
-  const roads=used.map(([hx,hz],i)=>{ const a=lay.ang[i], ca=Math.cos(a), sa=Math.sin(a), t0=Math.min(hx/Math.max(1e-6,Math.abs(ca)),hz/Math.max(1e-6,Math.abs(sa))), R=0; const P0=[ca*t0,sa*t0]; // ينتهي الطريق في منتصف ضلع الحي المقابل للمدينة، حيث يبدأ ممر الحي
+  const HX=hx, HZ=hz;
+  const roads=used.map(([hx,hz],i)=>{ const a=lay.ang[i], ca=Math.cos(a), sa=Math.sin(a), t0=Math.min(HX/Math.max(1e-6,Math.abs(ca)),HZ/Math.max(1e-6,Math.abs(sa))), R=0; /* يبدأ من حافة أراضي المدينة باتجاه الحي */ const P0=[ca*t0,sa*t0]; // ينتهي الطريق في منتصف ضلع الحي المقابل للمدينة، حيث يبدأ ممر الحي
     const nx=Math.abs(ca)>Math.abs(sa)?-Math.sign(ca):0, nz=nx?0:-Math.sign(sa), P2=[hx+nx*2.5,hz+nz*2.5], L=Math.hypot(P2[0]-P0[0],P2[1]-P0[1]); const P1=[P2[0]+nx*L*.45,P2[1]+nz*L*.45]; const pts=[]; for(let k=0;k<=24;k++){ const t=k/24, u=1-t; pts.push([u*u*P0[0]+2*u*t*P1[0]+t*t*P2[0], u*u*P0[1]+2*u*t*P1[1]+t*t*P2[1]]); } return pts; });
   // أبواب المدينة الأربعة: لا طرق خاصة بها؛ كل باب يقع حيث يخرج طريق حي من المدينة (أقرب طريق لمنتصف الضلع)، وإن لم يوجد طريق فبوابة في السور فقط
   const cr0=lay.core, sideOf=p=>Math.abs(p[0])/hx>Math.abs(p[1])/hz?(p[0]>0?'e':'w'):(p[1]>0?'s':'n'), taken=new Set();
   const gates=[['n',0,cr0[1],0,-1,'الباب الشمالي'],['s',0,cr0[3],0,1,'الباب الجنوبي'],['e',cr0[2],0,1,0,'الباب الشرقي'],['w',cr0[0],0,-1,0,'الباب الغربي']].map(([k,x,z,dx,dz,n])=>{
     let bi=-1, bd=1e9; roads.forEach((rd,i)=>{ if(taken.has(i)||sideOf(rd[0])!==k) return; const d=Math.hypot(rd[0][0]-x,rd[0][1]-z); if(d<bd){ bd=d; bi=i; } });
     if(bi<0) return {k,n,x,z,dx,dz,pts:[]}; taken.add(bi); const rd=roads[bi]; return {k,n,x:dx?x:rd[0][0],z:dz?z:rd[0][1],dx,dz,pts:rd}; });
+  // باقي طرق الأحياء: لكل طريق يخرج من المدينة بوابة في السور تتبع باب ضلعها (نفس حلّ الأمن)
+  roads.forEach((rd,i)=>{ if(taken.has(i)) return; const q=gates.find(q=>q.k===sideOf(rd[0])); gates.push({k:q.k,n:q.n,x:q.dx?q.x:rd[0][0],z:q.dz?q.z:rd[0][1],dx:q.dx,dz:q.dz,pts:rd,extra:true}); });
   // النهران: من الشلال عند سفح الجبل إلى قرب المدينة، ثم يلتف بين الأحياء ويخرج إلى الأفق
   // النهران: مجرى طبيعي متعرّج (منحنى ناعم عبر نقاط عشوائية) من الشلال إلى قرب المدينة ثم يخرج بين الأحياء
   const rr=E.rng(c.id*71+5), P=(a,r)=>new T.Vector3(Math.cos(a*RAD)*r,0,Math.sin(a*RAD)*r);
@@ -874,7 +877,7 @@ function citySecurity(c,W,g){ const x=E.sec(c), lay=W.lay, cr=lay.core, fx=k=>x.
       const ar=G(Box(.1,.7,.1,mat('#9AA5AE'),0,0,-.42),Box(.1,.7,.1,mat('#9AA5AE'),0,0,.42),Box(.14,.12,.96,mat('#F28C28'),0,.7,0)); const [ax,az]=gateAt(q,2.2,0); ar.position.set(ax,0,az); ar.rotation.y=gateRot(q); g.add(ar);
       const arm=new T.Group(); arm.add(Box(.06,.06,.9,mat('#E8263A'),0,0,.45)); for(let i=0;i<3;i++) arm.add(Box(.065,.065,.12,mat('#FFFFFF'),0,0,.15+i*.3)); const pv=new T.Group(); pv.add(Box(.12,.32,.12,mat('#3A3A3A'),0,0,0)); arm.position.y=.3; pv.add(arm); const [vx,vz]=gateAt(q,1.9,-.5); pv.position.set(vx,0,vz); pv.rotation.y=gateRot(q); g.add(pv);
       pv.userData.anim=t=>{ const k=(t/4200+q.dx*.3)%1; arm.rotation.x=-(k>.55&&k<.85?Math.PI/2.4:0); }; const cp=cop(); const [ox,oz]=gateAt(q,1.5,.4); cp.position.set(ox,0,oz); cp.scale.setScalar(1.4); g.add(cp); }
-    if(x.known[q.k]&&!f){ const w=signSprite('⚠️ ثغرة: '+q.n,'#C0392B','#FFFFFF',.42); const [wx,wz]=gateAt(q,1.3,0); w.position.set(wx,2.1,wz); g.add(w); } });
+    if(x.known[q.k]&&!f&&!q.extra){ const w=signSprite('⚠️ ثغرة: '+q.n,'#C0392B','#FFFFFF',.42); const [wx,wz]=gateAt(q,1.3,0); w.position.set(wx,2.1,wz); g.add(w); } });
   // السور أو الكاميرات حول المدينة، مفتوح عند الطرق والأبواب
   const off=.75, X0=cr[0]-off, X1=cr[2]+off, Z0=cr[1]-off, Z1=cr[3]+off; const inR=(p)=>p[0]>X0&&p[0]<X1&&p[1]>Z0&&p[1]<Z1; const gapsAt=[...W.roads.map(r=>{ const i=r.findIndex(p=>!inR(p)); if(i<1) return r[0]; const a=r[i-1], b=r[i]; return [(a[0]+b[0])/2,(a[1]+b[1])/2]; }),...W.gates.map(q=>[q.x,q.z])];
   const near=(px,pz)=>W.roads.some(r=>dSeg(px,pz,r)<.62)||W.gates.some(q=>Math.hypot(px-q.x,pz-q.z)<.85||(q.pts.length>1&&dSeg(px,pz,q.pts)<.6));
@@ -918,7 +921,7 @@ function cityAgents(c,W,g){ const lay=W.lay, cr=lay.core, x=E.sec(c), r=E.rng(c.
   // الشرطة تجول إن بُني مركز شرطة أو دورية ليلية
   if(has('مركز شرطة')||x.fixed.night==='patrol'){ const n=x.fixed.night==='patrol'&&has('مركز شرطة')?2:1; for(let i=0;i<n;i++){ const pc=policeCar(); pc.scale.setScalar(1.6); ag.add(pc); const rr2=[...ring].reverse(), fl=follower(rr2,1.1), an=pc.userData.anim; pc.userData.anim=t=>{ an(t); const q=fl(t+i*14000); pc.position.set(q.x,.02,q.z+(0)); pc.rotation.y=q.a; }; } }
   // شاحنات الشحن: تأتي من طريق باب، وتقف عند التفتيش إن وُجد، ثم تدخل وتدور وتخرج
-  W.gates.forEach((q,i)=>{ if(q.pts.length<6||i%2&&c.bld.length<8) return; const out=q.pts.slice(0,Math.min(q.pts.length,24)).reverse(); const [ex,ez]=[q.x-q.dx*.12,q.z-q.dz*.12];
+  W.gates.forEach((q,i)=>{ if(q.extra||q.pts.length<6||i%2&&c.bld.length<8) return; const out=q.pts.slice(0,Math.min(q.pts.length,24)).reverse(); const [ex,ez]=[q.x-q.dx*.12,q.z-q.dz*.12];
     const corner=[q.dz?(i%2?cr[0]+.12:cr[2]-.12):ex, q.dx?(i%2?cr[1]+.12:cr[3]-.12):ez]; const pts=out.concat([[ex,ez],corner]); const back=[...pts].reverse(); const full=pts.concat(back.slice(1));
     const chk=(x.fixed[q.k]==='scan'||x.fixed[q.k]==='cars'||(q.k==='e'&&x.fixed.truck))?(()=>{ const k0=q.pts.findIndex(p=>Math.hypot(p[0]-q.x,p[1]-q.z)>1.6); return k0<0?-1:out.length-1-k0; })():-1;
     const tk=truck(['#2F6B57','#4B8BC4','#C47E4A','#E8463A'][i]); tk.scale.setScalar(1.8); ag.add(tk); const fl=follower(full,1.0,chk>0?[[chk,1600],[pts.length-1,2200]]:[[pts.length-1,2200]]), ph=i*7000; tk.userData.anim=t=>{ const p=fl(t+ph); tk.position.set(p.x,.02,p.z); tk.rotation.y=p.a; }; }); }
@@ -1153,5 +1156,6 @@ R.init=canvas=>{ cv=canvas; renderer=new T.WebGLRenderer({canvas:cv,antialias:tr
   scene.add(sun,sun.target,hemi,amb); backdrop=makeBackdrop(); backdrop.position.set(8,0,8); scene.add(backdrop);
   ov=document.createElement('canvas'); ov.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:2'; cv.parentNode.appendChild(ov); octx=ov.getContext('2d');
   R.resize(); new ResizeObserver(()=>{ R.resize(); }).observe(cv); requestAnimationFrame(frame); };
+R._world=c=>cityWorld(c);
 window.R=R;
 })();
