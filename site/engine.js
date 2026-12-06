@@ -155,12 +155,22 @@ E.whyNot = (s,x,y,sz,ignore,n)=>{ const G=E.grid(s); if(x<0||y<0||x+sz>G||y+sz>G
   for(let i=0;i<sz;i++)for(let j=0;j<sz;j++){ if(o[(x+i)+','+(y+j)]) return 'المكان مشغول'; if(E.isStreet(s,x+i,y+j)) return 'لا بناء على الشارع'; }
   if(E.needsRoad(n)&&!E.onRoad(s,x,y,sz)) return 'المصنع لازم يطل على شارع للشحن'; return ''; };
 E.fits = (s,x,y,sz,ignore,n)=>!E.whyNot(s,x,y,sz,ignore,n);
-// تخطيط المدينة: ٨×٨ قطع، شارعان رئيسيان متقاطعان، الأحياء في الزوايا، وأراضي مشاريع المدينة على الشارعين
-E.cityCellPos = i=>i*4+(i>=4?1:0);
-E.cityLayout = c=>{ const hoodCells=[], lots=[];
-  for(let r=0;r<8;r++)for(let q=0;q<8;q++){ const corner=(q<=1||q>=6)&&(r<=1||r>=6); (corner?hoodCells:lots).push([E.cityCellPos(q),E.cityCellPos(r)]); }
-  const ctr=15.5; lots.sort((a,b)=>Math.hypot(a[0]+1.5-ctr,a[1]+1.5-ctr)-Math.hypot(b[0]+1.5-ctr,b[1]+1.5-ctr));
-  hoodCells.sort((a,b)=>(a[1]-b[1])||(a[0]-b[0])); return {hoodCells,lots}; };
+// تخطيط المدينة: نهر يشقّها والأحياء صفوف على ضفتيه، تتوسع بعدد الأحياء (من حيّين فأكثر)، وخلفها أراضي مشاريع المدينة
+// الوحدة: قطعة الحي ٥×٥ (E.HS) بين شوارع المدينة، والنهر على z=0
+E.HS = 5;
+E.cityLayout = c=>{ const nL=E.D.city.filter(d=>d.sz).length, cols=5, P=3.6, rows=Math.ceil(nL/cols), x0=-(cols*P-.6)/2, z0=-7.6;
+  const lots=[]; for(let r=0;r<rows;r++)for(let q=0;q<cols;q++) lots.push([x0+q*P, z0-(r+1)*P+.6]);
+  lots.sort((a,b)=>Math.hypot(a[0]+1.5,a[1]+1.5-z0)-Math.hypot(b[0]+1.5,b[1]+1.5-z0));
+  const core=[x0-.3, z0-rows*P-.3, -x0+.3, z0+.3];
+  // مواقع الأحياء: الصف الأول على الضفتين متقابلاً، ثم صفوف أبعد؛ بجانب أراضي المشاريع في الشمال
+  const slots=[]; const XS=[-3,3,-9,9,-15,15,-21,21,-27,27];
+  for(let k=0;k<4;k++) XS.forEach(x=>slots.push([x,4+6*k]));
+  XS.forEach(x=>slots.push([x,-4]));
+  for(let k=1;k*6<rows*P+4;k++) XS.filter(x=>Math.abs(x)-2.5>core[2]+.4).forEach(x=>slots.push([x,-4-6*k]));
+  slots.forEach(p=>p.push(Math.abs(p[0])+Math.abs(p[1])*1.2));
+  slots.sort((a,b)=>(a[2]-b[2])||(a[0]-b[0])||(b[1]-a[1]));
+  const hoodCells=slots.map(([x,z])=>[x-E.HS/2,z-E.HS/2]);
+  return {hoodCells,lots,core,centers:slots.map(p=>[p[0],p[1]])}; };
 E.freeSpot = (s,sz,n)=>{ const G=E.grid(s); const r=rng(s.id*97+s.bld.length*13+1); const tries=[];
   for(let y=0;y<=G-sz;y++)for(let x=0;x<=G-sz;x++) tries.push([x,y,r()]);
   tries.sort((a,b)=>a[2]-b[2]); for(const [x,y] of tries) if(E.fits(s,x,y,sz,null,n)) return [x,y]; return null; };
