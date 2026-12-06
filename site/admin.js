@@ -157,7 +157,7 @@ function settings(m){
    tog('chalOn','تحدي الكلمة')+num('chalReward','مكافأة التحدي',0,10)+num('chalTime','مهلة الإجابة (٠ = بلا مهلة)',0,120,'ث')+
    num('termWeeks','مدة فترة أمين المدينة',1,4,'أسبوع')+num('candidates','عدد المرشحين',2,5)+num('voteHours','مدة التصويت',12,48,'ساعة')+tog('noRepeatAmin','منع ترشح الأمين للفترة التالية مباشرة')+
    tog('showOtherCities','إظهار المدن الأخرى للعمد')+num('elecShare','حصة المدينة من الكهرباء',10,50,'٪')+num('himmaCount','عدد مرات يوم الهمّة',1,3)+num('himmaLead','مهلة طلب يوم الهمّة',1,7,'يوم')+
-   num('launchDays','أسبوع الانطلاقة',3,14,'يوم')+num('launchCut','تخفيض مدة البناء في الانطلاقة',25,50,'٪')+tog('adhan','صوت الأذان في الأحياء')+'<button class="b-cu" id="sSave" style="margin-top:8px">احفظ الإعدادات</button></div>';
+   num('launchDays','أسبوع الانطلاقة',3,14,'يوم')+num('launchCut','تخفيض مدة البناء في الانطلاقة',25,50,'٪')+tog('adhan','صوت الأذان في الأحياء')+tog('thieves','لصوص المدينة (سرقة ليلية ١٠٪ من الصندوق حتى تُؤمَّن)')+'<button class="b-cu" id="sSave" style="margin-top:8px">احفظ الإعدادات</button></div>';
   $('#vSave').onclick=()=>{ const v={}; let big=false; E.ITEMS.forEach(i=>{ const dd=+m.querySelector('[data-vd="'+i.k+'"]').value, pp=+m.querySelector('[data-vp="'+i.k+'"]').value; v[i.k]={d:Math.max(0,dd),p:Math.max(0,pp)}; if(cur[i.k].d&&Math.abs(dd-cur[i.k].d)/cur[i.k].d>.3) big=true; });
     if(v.late.d>v.att.d) return U.toast('الحضور متأخراً لا يزيد على الحضور في وقته'); if(v.outl.d>v.out.d) return U.toast('الطلعة متأخراً لا تزيد على الطلعة في وقتها');
     const go=()=>{ S().values=S().values.filter(x=>x.from<=d); S().values.push({from:d+1,v}); E.logAct(who(),'تعديل قيم بنود الكسب من '+E.dateLabel(d+1));

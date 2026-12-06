@@ -51,7 +51,7 @@ function defaults(){
     marketCap:18, moveCost:10, nasheet:true, nasheetDelay:2, chalOn:true, chalReward:3, chalTime:60,
     showOtherCities:true, openFrom:16, openTo:22, enforceHours:false, dailyLimit:60, aminLimit:30,
     termWeeks:2, candidates:3, voteHours:24, noRepeatAmin:true, launchDays:7, launchCut:50,
-    elecShare:20, himmaCount:2, himmaLead:2, movers:2, adhan:true, firstCityBonus:50,
+    elecShare:20, himmaCount:2, himmaLead:2, movers:2, adhan:true, firstCityBonus:50, thieves:true,
   };
 }
 function defaultTerms(){
@@ -95,7 +95,7 @@ let S = null;
 E.D=D; E.ar=ar; E.fmt=fmt; E.HOUR=HOUR; E.DAY=DAY; E.MIN=MIN; E.LEVELS=LEVELS; E.WD=WD; E.ITEMS=ITEMS; E.QUESTS=QUESTS;
 E.HAYN=HAYN; E.CITYN=CITYN; E.INFRA=INFRA; E.CITY_STAGES=CITY_STAGES; E.GRID=GRID;
 E.get = ()=>S;
-E.load = ()=>{ try{ const j=localStorage.getItem('omda-demo-v4'); if(j){ S=JSON.parse(j); E.fixStreets(); return; } }catch(e){} S=newState(); };
+E.load = ()=>{ try{ const j=localStorage.getItem('omda-demo-v4'); if(j){ S=JSON.parse(j); if(S.set&&S.set.thieves===undefined) S.set.thieves=true; E.fixStreets(); return; } }catch(e){} S=newState(); };
 // أي مبنى قديم واقف على شارع يُنقل مجاناً إلى منطقة بناء
 E.fixStreets = ()=>{ for(const s of S.st){ for(const b of s.bld){ if(!b.sz||b.x<0) continue; let bad=false; for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) if(E.isStreet(s,b.x+i,b.y+j)) bad=true; if(E.needsRoad(b.n)&&!E.onRoad(s,b.x,b.y,b.sz)) bad=true; if(bad){ const ox=b.x, oy=b.y; b.x=-99; b.y=-99; const f=E.freeSpot(s,b.sz,b.n); if(f){ b.x=f[0]; b.y=f[1]; } else { b.x=ox; b.y=oy; } } } } };
 E.save = ()=>{ try{ localStorage.setItem('omda-demo-v4', JSON.stringify(S)); }catch(e){} };
@@ -464,6 +464,29 @@ E.cityExpand = (c,s,k,lot)=>{ const w=E.expWhy(c,s,k); if(w) return w; const e=E
     c.fund-=p; x[k].push(lot); if(k==='lake'){ const [lx,lz]=E.cityLayout(c).lots[lot]; c.deco=(c.deco||[]).filter(d=>!(d.x>=lx&&d.x<=lx+3&&d.z>=lz&&d.z<=lz+3)); }
     E.news((k==='park'?'🌳 ':'💧 ')+'أمين مدينة '+c.name+(x[k].length>1?' وسّع '+e.n:' أنشأ '+e.n)+' على أرض '+ar(lot+1),c.id); return ''; }
   c.fund-=p; relayout(c,()=>{ x[k]=1; }); E.news((k==='big'?'🏗️ ':'🛣️ ')+'أمين مدينة '+c.name+': '+e.n,c.id); return ''; };
+// ---------- أمن المدينة (ورقة «أمن المدينة»): لصوص كل ليلة من طريق مختلف، والمباحث تكشف الطريق والحل ----------
+const SEC=D.security; E.SEC=SEC; const SECR=Object.fromEntries(SEC.routes.map(r=>[r.k,r])); E.SECR=SECR;
+E.sec = c=>{ c.sec=c.sec||{}; const x=c.sec; x.fixed=x.fixed||{}; x.known=x.known||{}; x.thefts=x.thefts||[]; return x; };
+E.secOpen = c=>SEC.routes.filter(r=>!E.sec(c).fixed[r.k]);
+E.secSafe = c=>!E.secOpen(c).length;
+E.secFixOf = (c,k)=>{ const f=E.sec(c).fixed[k]; return f?SECR[k].fix.find(x=>x.k===f):null; };
+E.secPending = c=>E.sec(c).thefts.find(t=>!t.inv)||null;
+E.thievesOn = c=>S.set.thieves!==false&&!!c.woke&&(c.amin!=null||c.termEnd!=null||!!c.hadAmin);
+function nightTheft(c,r){ if(!E.thievesOn(c)||c.fund<SEC.min) return; const x=E.sec(c); let open=E.secOpen(c); if(!open.length) return;
+  if(open.length>1) open=open.filter(o=>o.k!==x.last); const rt=open[Math.floor(r()*open.length)]; const amt=Math.max(1,Math.floor(c.fund*SEC.pct/100));
+  c.fund-=amt; x.last=rt.k; x.thefts.unshift({id:S.seq++,day:E.dayOf(S.t),route:rt.k,amt,inv:!!x.known[rt.k]}); if(x.thefts.length>30) x.thefts.length=30;
+  const kn=!!x.known[rt.k]; E.news('🚨 لصوص سرقوا '+ar(amt)+' من صندوق مدينة '+c.name+' الليلة — '+(kn?'من «'+rt.n+'» المكشوف الذي لم يُسدّ بعد':'الطريقة مجهولة، والمباحث تقدر تكشفها'),c.id);
+  E.cmail(c,{cat:'theft',title:'🚨 سرقة من صندوق المدينة: '+ar(amt)+' '+E.T('cur'),body:'سرق اللصوص ١٠٪ من الصندوق الليلة. الأمين يقدر يدفع '+ar(SEC.detect)+' للمباحث لتكشف الطريقة وتعطيه حلاً يسدّها.'});
+  const a=c.amin!=null?S.st[c.amin]:null; if(a&&!a.ai) E.notify(a,{pr:2,kind:'theft',title:'🚨 سرقة من صندوق مدينتك',body:'سرق اللصوص '+ar(amt)+' '+E.T('cur')+' الليلة. افتح «🚨 أمن المدينة» وادفع للمباحث ('+ar(SEC.detect)+') لتعرف من أين دخلوا وكيف تسدّ الطريق.',btn:'تم'}); }
+E.secInvestigate = (c,s)=>{ const w=notAmin(c,s); if(w) return w.replace('التصميم','الأمن'); const t=E.secPending(c); if(!t) return 'لا توجد سرقة لم تُكشف';
+  if(c.fund<SEC.detect) return 'ينقص الصندوق '+E.fmt(SEC.detect-c.fund)+' لأجرة المباحث'; c.fund-=SEC.detect; t.inv=true; E.sec(c).known[t.route]=true;
+  E.news('🕵️ المباحث كشفت سرقة مدينة '+c.name+': اللصوص جاؤوا من «'+SECR[t.route].n+'»',c.id); return ''; };
+E.secFix = (c,s,k,fk)=>{ const w=notAmin(c,s); if(w) return w.replace('التصميم','الأمن'); const x=E.sec(c), rt=SECR[k]; if(!rt) return 'طريق غير معروف';
+  if(x.fixed[k]) return 'هذا الطريق مؤمَّن من قبل'; if(!x.known[k]) return 'ادفع للمباحث أولاً لتكشف هذا الطريق'; const f=rt.fix.find(q=>q.k===fk); if(!f) return 'حل غير معروف';
+  if(c.fund<f.p) return 'ينقص الصندوق '+E.fmt(f.p-c.fund)+' — '+f.n+' بـ'+E.fmt(f.p); c.fund-=f.p; x.fixed[k]=fk;
+  E.news('🛡️ أمين مدينة '+c.name+' سدّ «'+rt.n+'» بـ«'+f.n+'»',c.id);
+  if(E.secSafe(c)) E.news('🛡️ مدينة '+c.name+' صارت آمنة بالكامل — لا سرقات بعد اليوم',c.id); return ''; };
+function aiSecurity(c,a){ if(E.secPending(c)) E.secInvestigate(c,a); for(const k of Object.keys(E.sec(c).known)){ if(E.sec(c).fixed[k]) continue; const f=[...SECR[k].fix].sort((p,q)=>p.p-q.p)[0]; if(c.fund>=f.p) E.secFix(c,a,k,f.k); } }
 function cityFreeSpot(c,sz){ const occ={}; c.bld.filter(b=>b.sz).forEach(b=>{for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) occ[(b.x+i)+','+(b.y+j)]=1;});
   const C=[]; for(let y=0;y<=10-sz;y++)for(let x=0;x<=10-sz;x++) C.push([x,y,Math.hypot(x+sz/2-5,y+sz/2-5)]); C.sort((a,b)=>a[2]-b[2]);
   for(const [x,y] of C){ let ok=true; for(let i=0;i<sz&&ok;i++)for(let j=0;j<sz;j++) if(occ[(x+i)+','+(y+j)]) {ok=false;break;} if(ok) return [x,y]; } return [0,0]; }
@@ -529,7 +552,7 @@ function aiDay(s,r){
   E.levelCheck(s);
 }
 function aiAmin(c){ if(c.amin==null) return; const a=S.st[c.amin]; if(!a.ai) return;
-  c.fund+=c.pend; c.pend=0; if(!E.design(c).set){ const t=DS.themes[c.id%DS.themes.length]; Object.assign(c.design,t.v,{theme:t.k,set:true}); }
+  c.fund+=c.pend; c.pend=0; aiSecurity(c,a); if(!E.design(c).set){ const t=DS.themes[c.id%DS.themes.length]; Object.assign(c.design,t.v,{theme:t.k,set:true}); }
   const opts=D.city.filter(d=>!E.cityCan(c,d)).sort((x,y)=>x.p-y.p); if(opts.length){ const r=rng(c.id*41+c.bld.length*7); E.cityBuild(c,opts[0],{col:DS.bcol[1+Math.floor(r()*(DS.bcol.length-1))].k}); } }
 
 // ---------- نهاية اليوم ----------
@@ -552,6 +575,7 @@ function endOfDay(d){ // d = اليوم المنتهي
       c.electAt=nd; }
     if(c.woke && c.electAt===nd && !c.vote) openElection(c);
     if(c.vote && c.vote.close<=S.t) closeElection(c);
+    if(c.amin!=null) c.hadAmin=true; nightTheft(c,r);
     aiAmin(c);
   }
   if(E.wd(nd)===0) weekly(nd);
