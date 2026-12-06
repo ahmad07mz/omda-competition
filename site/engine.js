@@ -63,7 +63,7 @@ function defaultTerms(){
 function newState(){
   const r = rng(20270103);
   const cities = [
-    {id:0,name:'النخيل',color:'#2F6B57',n:15},{id:1,name:'الرواشن',color:'#9C5A2B',n:14},{id:2,name:'الساحل',color:'#2E5A7A',n:14}];
+    {id:0,name:'النخيل',color:'#2F6B57',n:5},{id:1,name:'الرواشن',color:'#9C5A2B',n:5},{id:2,name:'الساحل',color:'#2E5A7A',n:5}];
   const S = { v:3, t:16*HOUR+5*MIN, speed:60, paused:false, day:0, me:2, role:'omda', view:'hay',
     set:defaults(), terms:defaultTerms(), rename:{}, values:[{from:0, v:Object.fromEntries(ITEMS.map(i=>[i.k,{d:i.d,p:i.p}]))}],
     cities:[], st:[], recs:[], news:[], log:[], manual:[], offers:[], seq:1, wokeFirst:false, launchAt:0 };
@@ -95,10 +95,10 @@ let S = null;
 E.D=D; E.ar=ar; E.fmt=fmt; E.HOUR=HOUR; E.DAY=DAY; E.MIN=MIN; E.LEVELS=LEVELS; E.WD=WD; E.ITEMS=ITEMS; E.QUESTS=QUESTS;
 E.HAYN=HAYN; E.CITYN=CITYN; E.INFRA=INFRA; E.CITY_STAGES=CITY_STAGES; E.GRID=GRID;
 E.get = ()=>S;
-E.load = ()=>{ try{ const j=localStorage.getItem('omda-demo-v3'); if(j){ S=JSON.parse(j); E.fixStreets(); return; } }catch(e){} S=newState(); };
+E.load = ()=>{ try{ const j=localStorage.getItem('omda-demo-v4'); if(j){ S=JSON.parse(j); E.fixStreets(); return; } }catch(e){} S=newState(); };
 // أي مبنى قديم واقف على شارع يُنقل مجاناً إلى منطقة بناء
 E.fixStreets = ()=>{ for(const s of S.st){ for(const b of s.bld){ if(!b.sz||b.x<0) continue; let bad=false; for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) if(E.isStreet(s,b.x+i,b.y+j)) bad=true; if(E.needsRoad(b.n)&&!E.onRoad(s,b.x,b.y,b.sz)) bad=true; if(bad){ const ox=b.x, oy=b.y; b.x=-99; b.y=-99; const f=E.freeSpot(s,b.sz,b.n); if(f){ b.x=f[0]; b.y=f[1]; } else { b.x=ox; b.y=oy; } } } } };
-E.save = ()=>{ try{ localStorage.setItem('omda-demo-v3', JSON.stringify(S)); }catch(e){} };
+E.save = ()=>{ try{ localStorage.setItem('omda-demo-v4', JSON.stringify(S)); }catch(e){} };
 E.reset = ()=>{ S=newState(); E.save(); };
 E.now = ()=>S.t;
 E.dayOf = t=>Math.floor(t/DAY);

@@ -98,9 +98,10 @@ function flowers(seed=0){ const g=new T.Group(); const cs=['#FF6B8A','#FFD23F','
 function mushroom(){ return G(Cyl(.02,.025,.06,mat('#FFF6E2')), Sph(.05,mat('#E8463A'),0,.07,0,1,.6,1)); }
 function hayBale(){ const c=Cyl(.09,.09,.16,mtex('hay',canvasTex('hay',64,64,(x,w,h)=>{ x.fillStyle='#E9C25A'; x.fillRect(0,0,w,h); x.strokeStyle='#C9962B'; for(let i=0;i<30;i++){ x.beginPath(); x.moveTo(Math.random()*w,Math.random()*h); x.lineTo(Math.random()*w,Math.random()*h); x.stroke(); } })),0,0,0,14); c.rotation.z=Math.PI/2; c.position.y=.09; return c; }
 function person(o={}){ const g=new T.Group(); const s=o.kid?.75:1; const body=o.vest?'#FF8C2B':(o.col||'#FFFFFF');
-  g.add(Cyl(.045*s,.07*s,.2*s,mat(body))); const head=Sph(.06*s,mat('#E9B98F'),0,.27*s,0); g.add(head);
+  const legs=[-1,1].map(sd=>{ const l=new T.Group(); l.position.set(sd*.022*s,.085*s,0); l.add(Box(.026*s,.085*s,.026*s,mat(o.kid?'#3A5A8A':'#F4F1EA'),0,-.085*s,0)); g.add(l); return l; }); g.userData.legs=legs;
+  g.add(Cyl(.045*s,.065*s,.13*s,mat(body),0,.075*s,0)); const head=Sph(.06*s,mat('#E9B98F'),0,.27*s,0); g.add(head);
   if(o.vest) g.add(Sph(.066*s,mat('#FFD23F'),0,.3*s,0,1,.55,1));
-  else if(!o.kid){ g.add(Sph(.068*s,mat(o.shemagh||'#E8463A'),0,.285*s,0,1,.85,1)); g.add(Cyl(.06*s,.075*s,.12*s,mat(o.shemagh||'#E8463A'),0,.17*s,-.01*s,10)); g.add(new T.Mesh(new T.TorusGeometry(.05*s,.012*s,6,16),mat('#222'))).rotation.x=Math.PI/2; g.children[g.children.length-1].position.y=.33*s; }
+  else if(!o.kid){ g.add(Sph(.068*s,mat(o.shemagh||'#E8463A'),0,.285*s,0,1,.85,1)); g.add(Cyl(.06*s,.075*s,.12*s,mat(o.shemagh||'#E8463A'),0,.17*s,-.01*s,10)); const ig=new T.Mesh(new T.TorusGeometry(.05*s,.012*s,6,16),mat('#222')); ig.rotation.x=Math.PI/2; ig.position.y=.33*s; g.add(ig); }
   else g.add(Sph(.062*s,mat('#3A2A1A'),0,.3*s,0,1,.6,1));
   if(o.carry) g.add(Box(.16,.1,.12,mat('#C68A4C'),0,.36,0));
   return g; }
@@ -160,7 +161,7 @@ function wanderers(list,box,speed){ // list: [{o, x,y, tx,ty, wait}] داخل bo
   list.forEach(a=>{ a.x=box[0]+Math.random()*(box[2]-box[0]); a.y=box[1]+Math.random()*(box[3]-box[1]); pickT(a); a.wait=Math.random()*3000; a.o.position.set(a.x,0,a.y); });
   return (t,dt=16)=>list.forEach((a,i)=>{ const o=a.o; if(a.wait>0){ a.wait-=dt; if(a.head) a.head.rotation.z=Math.sin(t/260+i)*.25-.25; return; }
     const dx=a.tx-a.x, dy=a.ty-a.y, d=Math.hypot(dx,dy); if(d<.03){ a.wait=800+Math.random()*(a.kid?1200:4200); pickT(a); return; }
-    const st=Math.min(d,speed*(a.sp||1)*dt); a.x+=dx/d*st; a.y+=dy/d*st; o.position.set(a.x,a.hop?Math.abs(Math.sin(t/90+i))*.03:0,a.y); o.rotation.y=Math.atan2(dx,dy)-Math.PI/2; }); }
+    const st=Math.min(d,speed*(a.sp||1)*dt); a.x+=dx/d*st; a.y+=dy/d*st; o.position.set(a.x,a.hop?Math.abs(Math.sin(t/170+i))*.02:0,a.y); const w=Math.atan2(dx,dy)-Math.PI/2; if(a.ry==null) a.ry=w; a.ry+=Math.atan2(Math.sin(w-a.ry),Math.cos(w-a.ry))*Math.min(1,dt/260); o.rotation.y=a.ry; }); }
 A.barn=(s,o)=>{ const g=new T.Group(); const S3=s||3, chickK=o.kind==='chick';
   const yard=Box(S3-.06,.03,S3-.06,mtex(chickK?'yardS':'yardG',chickK?TX.path():TX.grass(),{color:chickK?'#F0DDB4':'#B5DB86'}),S3/2,0,S3/2); yard.castShadow=false; g.add(yard);
   // المبنى
@@ -181,7 +182,7 @@ A.barn=(s,o)=>{ const g=new T.Group(); const S3=s||3, chickK=o.kind==='chick';
   const list=[]; const box=[.35,bd+.45,S3-.35,S3-.35];
   if(chickK){ for(let i=0;i<12;i++){ const c=chick(); c.scale.setScalar(1.25); if(i%4===0) c.children.forEach(m=>{ if(m.material&&m.material.color&&m.material.color.getHexString()!=='e8463a') m.material=mat('#C98A4B'); }); g.add(c); list.push({o:c,hop:1,kid:1,sp:1.6}); } const rooster=chick(); rooster.scale.setScalar(1.7); g.add(rooster); list.push({o:rooster,hop:1,sp:1.2}); }
   else { for(let i=0;i<3;i++){ const c=cow(); c.scale.setScalar(1.25); g.add(c); list.push({o:c,sp:.6}); } for(let i=0;i<5;i++){ const sp=sheep(); sp.scale.setScalar(1.15); g.add(sp); list.push({o:sp,sp:.8}); } const calf=cow(); calf.scale.setScalar(.75); g.add(calf); list.push({o:calf,sp:1.1,kid:1}); }
-  g.userData.anim=wanderers(list,box,.00016); return g; };
+  g.userData.anim=wanderers(list,box,.0001); return g; };
 A.shop=(s,o)=>{ const g=new T.Group(); g.add(plinth(1,'#E2C998')); const w=.76,d=.72,h=.55; const b=walls(w,h,d,o.c||'#FFF2D6'); b.position.set(.5,.05+h/2,.46); g.add(b);
   windowOn('z',.36,.18,.28,.26,g,{at:.82+.005}); doorOn('z',.72,.14,.26,'#9B5B2E',g,.82+.005); windowOn('x',.46,.25,.22,.18,g,{at:.88+.005});
   const aw=sh(new T.Mesh(new T.BoxGeometry(w+.04,.02,.24),mtex('aw'+o.aw,TX.stripes(o.aw||'#E8463A','#FFFFFF')))); aw.material.map.repeat.set(3,1); aw.position.set(.5,.05+h*.78,.92); aw.rotation.x=.45; g.add(aw);
@@ -716,17 +717,27 @@ function buildAgents(s,g){ agents=[]; const Gs=E.grid(s); const done=s.bld.filte
   const active=s.bld.filter(b=>b.st==='build'); const nB=E.builders(s);
   active.forEach(b=>{ const p=b.sz?[b.x-.15,b.y+b.sz*.6]:[-1.3+rnd()*(Gs+2.6),-.85]; const hm=Box(.02,.12,.02,mat('#7A4A22'),.08,.15,0); const o=person({vest:1}); o.add(hm); add(o,{k:'builder',x:p[0],y:p[1],hammer:hm}); });
   for(let i=active.length;i<nB;i++){ const o=person({vest:1}); o.rotation.z=1.3; add(o,{k:'sleep',x:Gs+.6+i*.3,y:-1.5}); }
-  s.bld.filter(b=>b.st==='move').forEach(b=>add(person({vest:1,carry:1}),{k:'walker',x:b.x+.2,y:b.y+.2,tx:b.x+b.sz-.2,ty:b.y+b.sz-.2,sp:.0006,box:[b.x+.1,b.y+.1,b.x+b.sz-.1,b.y+b.sz-.1]}));
-  const ppl=Math.min(18,Math.floor(E.people(s)/4)); for(let i=0;i<ppl;i++){ const [x,y]=pick(), [tx,ty]=pick(); const kid=rnd()<.35; add(person({kid,col:rnd()<.35?['#FF8C42','#4BA7E0','#4FA83A','#FFD23F'][i%4]:'#FFFFFF',shemagh:rnd()<.5?'#E8463A':'#FFFFFF'}),{k:'walker',x,y,tx,ty,sp:.00035+rnd()*.0003,kid}); }
-  done.forEach(b=>{ if(b.n==='مزرعة'||b.n==='مزرعة نخيل') add(person({col:'#4BA7E0'}),{k:'walker',x:b.x+.3,y:b.y+.3,tx:b.x+1.7,ty:b.y+1.7,sp:.00022,box:[b.x+.2,b.y+.2,b.x+1.8,b.y+1.8]});
-    if(b.n==='ساحة ألعاب'||b.n==='حديقة الحي') for(let i=0;i<3;i++) add(person({kid:1,col:['#FF8C42','#4BA7E0','#FFD23F'][i]}),{k:'walker',kid:1,x:b.x+.5+i*.4,y:b.y+1.2,tx:b.x+1.5,ty:b.y+.5,sp:.0006,box:[b.x+.2,b.y+.2,b.x+1.8,b.y+1.8]}); });
-  if(E.has(s,'طرق')){ const n=2+(E.has(s,'محطة وقود')?2:0)+(E.has(s,'مواقف سيارات')?1:0); const cf=['city/car_taxi','city/car_sedan','city/car_hatchback','city/car_stationwagon']; for(let i=0;i<n;i++){ const cm=AF(cf[i%4],.4,0,0,0,0); const o=cm||car(['#FFFFFF','#E8463A','#4BA7E0','#FFD23F','#4FA83A'][i%5]); const a={k:'trip',kind:'car',sp:.0009,delay:i*2500}; add(o,a); } }
+  s.bld.filter(b=>b.st==='move').forEach(b=>add(person({vest:1,carry:1}),{k:'walker',x:b.x+.2,y:b.y+.2,tx:b.x+b.sz-.2,ty:b.y+b.sz-.2,sp:.00025,box:[b.x+.1,b.y+.1,b.x+b.sz-.1,b.y+b.sz-.1]}));
+  const ppl=Math.min(18,Math.floor(E.people(s)/4)); for(let i=0;i<ppl;i++){ const kid=rnd()<.35; const SL=E.streetLines(Gs), on={vert:rnd()<.5,L:SL[Math.floor(rnd()*SL.length)],side:rnd()<.5?-1:1}, c=on.L+.5+on.side*.38, ps=.4+rnd()*(Gs-.8), x=on.vert?c:ps, y=on.vert?ps:c; add(person({kid,col:rnd()<.35?['#FF8C42','#4BA7E0','#4FA83A','#FFD23F'][i%4]:'#FFFFFF',shemagh:rnd()<.5?'#E8463A':'#FFFFFF'}),{k:'street',x,y,on,route:[],sp:kid?.00026:.0002+rnd()*.00006,kid,wait:rnd()*3000}); }
+  done.forEach(b=>{ if(b.n==='مزرعة'||b.n==='مزرعة نخيل') add(person({col:'#4BA7E0'}),{k:'walker',x:b.x+.3,y:b.y+.3,tx:b.x+1.7,ty:b.y+1.7,sp:.00015,box:[b.x+.2,b.y+.2,b.x+1.8,b.y+1.8]});
+    if(b.n==='ساحة ألعاب'||b.n==='حديقة الحي') for(let i=0;i<3;i++) add(person({kid:1,col:['#FF8C42','#4BA7E0','#FFD23F'][i]}),{k:'walker',kid:1,x:b.x+.5+i*.4,y:b.y+1.2,tx:b.x+1.5,ty:b.y+.5,sp:.0003,box:[b.x+.2,b.y+.2,b.x+1.8,b.y+1.8]}); });
+  if(E.has(s,'طرق')){ const n=2+(E.has(s,'محطة وقود')?2:0)+(E.has(s,'مواقف سيارات')?1:0); const cf=['city/car_taxi','city/car_sedan','city/car_hatchback','city/car_stationwagon']; for(let i=0;i<n;i++){ const cm=AF(cf[i%4],.4,0,0,0,0); const o=cm||car(['#FFFFFF','#E8463A','#4BA7E0','#FFD23F','#4FA83A'][i%5]); const a={k:'trip',kind:'car',sp:.0007,lane:.2,delay:i*2500}; add(o,a); } }
   // شاحنات الشحن: لكل مصنع على الشارع شاحنة تأتي فتحمّل الإنتاج وتخرج من البوابة
-  done.filter(b=>E.needsRoad(b.n)).forEach((b,i)=>{ const sp=loadSpot(s,b); if(!sp) return; const o=truck(cargoCol(b.n)); add(o,{k:'trip',kind:'car',sp:.0008,delay:1500+i*3200,mk:()=>shipTrip(s,b,sp)}); });
+  done.filter(b=>E.needsRoad(b.n)).forEach((b,i)=>{ const sp=loadSpot(s,b); if(!sp) return; const o=truck(cargoCol(b.n)); add(o,{k:'trip',kind:'car',sp:.0006,lane:.2,delay:1500+i*3200,mk:()=>shipTrip(s,b,sp)}); });
   // زوّار يدخلون ويخرجون من البوابات مشياً
-  const nv=Math.min(6,2+Math.floor(E.people(s)/20)); for(let i=0;i<nv;i++) add(person({col:['#FFFFFF','#FFFFFF','#4BA7E0','#FF8C42'][i%4],shemagh:i%2?'#E8463A':'#FFFFFF'}),{k:'trip',kind:'walker',sp:.00045,delay:i*1800});
-  if(!E.has(s,'طرق')) for(let i=0;i<3;i++) add(chick(),{k:'walker',x:Gs+.8,y:Gs*.3+i,tx:Gs+1.2,ty:Gs*.5,sp:.0002,box:[Gs+.4,1,Gs+1.6,Gs-1]});
+  const nv=Math.min(6,2+Math.floor(E.people(s)/20)); for(let i=0;i<nv;i++) add(person({col:['#FFFFFF','#FFFFFF','#4BA7E0','#FF8C42'][i%4],shemagh:i%2?'#E8463A':'#FFFFFF'}),{k:'trip',kind:'walker',sp:.00024,lane:.38,delay:i*1800});
+  if(!E.has(s,'طرق')) for(let i=0;i<3;i++) add(chick(),{k:'walker',x:Gs+.8,y:Gs*.3+i,tx:Gs+1.2,ty:Gs*.5,sp:.00012,face:-Math.PI/2,box:[Gs+.4,1,Gs+1.6,Gs-1]});
 }
+// وضعية الماشي/السيارة: التفاف تدريجي، والسيارة على يمين الطريق والماشي على الرصيف، وخطوات الأرجل حسب المسافة
+function pose(a,o,dx,dy,step,dt){ const car=a.kind==='car'; const L=Math.hypot(dx,dy); if(L>1e-6){ const w=Math.atan2(dx,dy)+(car?-Math.PI/2:(a.face||0)); if(a.ry==null) a.ry=w; a.ry+=Math.atan2(Math.sin(w-a.ry),Math.cos(w-a.ry))*Math.min(1,dt/(car?220:160)); o.rotation.y=a.ry;
+    const off=a.lane||0, tx=-dy/L*off, ty=dx/L*off; a.ox=(a.ox||0)+(tx-(a.ox||0))*Math.min(1,dt/300); a.oy=(a.oy||0)+(ty-(a.oy||0))*Math.min(1,dt/300); }
+  a.ph=(a.ph||0)+step*28; const lg=o.userData.legs; if(lg){ const sw=step>0?Math.sin(a.ph)*.55:lg[0].rotation.x*.8; lg[0].rotation.x=sw; lg[1].rotation.x=-sw; }
+  o.position.set(a.x+(a.ox||0), car?.04:(step>0?Math.abs(Math.sin(a.ph))*.008:0), a.y+(a.oy||0)); }
+// مسار على الأرصفة: من الشارع الحالي إلى التقاطع ثم على الشارع الآخر
+function streetRoute(a,s,target){ const Gs=E.grid(s), SL=E.streetLines(Gs); const nv=!a.on.vert; let L2=SL[Math.floor(Math.random()*SL.length)], pos=.4+Math.random()*(Gs-.8);
+  if(target){ L2=SL.reduce((b,L)=>Math.abs(L+.5-(nv?target[0]:target[1]))<Math.abs(b+.5-(nv?target[0]:target[1]))?L:b,SL[0]); pos=nv?target[1]:target[0]; }
+  const side2=Math.random()<.5?-1:1, c2=L2+.5+side2*.38; const corner=a.on.vert?[a.x,c2]:[c2,a.y]; const end=nv?[c2,pos]:[pos,c2];
+  a.on={vert:nv,L:L2,side:side2}; a.route=[corner,end]; }
 function stepAgents(dt,t,s){ const Gs=E.grid(s); const h=E.hourOf(E.now()); const prayer=[5,12.3,15.6,18.1,19.5].some(p=>h>p-.4&&h<p+.2); const mosque=s.bld.find(b=>(b.n==='مسجد'||b.n==='جامع الحي')&&b.st==='done');
   for(const a of agents){ const o=a.o;
     if(a.k==='trip'){ if(a.delay>0){ a.delay-=dt; o.visible=false; continue; } o.visible=true;
@@ -735,14 +746,17 @@ function stepAgents(dt,t,s){ const Gs=E.grid(s); const h=E.hourOf(E.now()); cons
       if(a.wait>0){ a.wait-=dt; if(a.gate&&a.gate.arm) a.gate.arm.rotation.z=a.wait<500?Math.min(1.3,(500-a.wait)/300):0; if(a.wait<=0&&a.gate&&a.gate.arm) setTimeout(()=>{ if(a.gate&&a.gate.arm) a.gate.arm.rotation.z=0; },700); continue; }
       const tp=a.path[a.i]; const dx=tp[0]-a.x, dy=tp[1]-a.y, dist=Math.hypot(dx,dy);
       if(dist<.03){ a.x=tp[0]; a.y=tp[1]; if(tp[2]>0){ a.wait=tp[2]; a.gate=tp[3]||null; } a.i++; continue; }
-      const st=Math.min(dist,a.sp*dt*(a.kind==='car'?1:1)); a.x+=dx/dist*st; a.y+=dy/dist*st; o.position.set(a.x,a.kind==='car'?.04:Math.abs(Math.sin(t/110+a.x*9))*.025,a.y); o.rotation.y=Math.atan2(dx,dy)+(a.kind==='car'?-Math.PI/2:0); continue; }
+      const st=Math.min(dist,a.sp*dt); a.x+=dx/dist*st; a.y+=dy/dist*st; pose(a,o,dx,dy,st,dt); continue; }
+    if(a.k==='street'){ if(a.wait>0){ a.wait-=dt; pose(a,o,0,0,0,dt); continue; } if(!a.route.length){ const goM=prayer&&mosque&&!a.kid; streetRoute(a,s,goM?[mosque.x+mosque.sz/2,mosque.y+mosque.sz/2]:null); }
+      const tp=a.route[0], dx=tp[0]-a.x, dy=tp[1]-a.y, dist=Math.hypot(dx,dy); if(dist<.02){ a.route.shift(); if(!a.route.length) a.wait=Math.random()<.4?1500+Math.random()*4000:300; continue; } const st=Math.min(dist,a.sp*dt); a.x+=dx/dist*st; a.y+=dy/dist*st; pose(a,o,dx,dy,st,dt); continue; }
     if(a.k==='car'){ a.p=(a.p+a.sp*dt)%1; const L=Gs+2.6, r=-1.3+.45, seg=L-.9, d=a.p*4*seg; let x,y,ry;
       if(d<seg){x=r+d;y=r+.15;ry=0;} else if(d<2*seg){x=r+seg-.15;y=r+d-seg;ry=-Math.PI/2;} else if(d<3*seg){x=r+seg-(d-2*seg);y=r+seg-.15;ry=Math.PI;} else {x=r+.15;y=r+seg-(d-3*seg);ry=Math.PI/2;} o.position.set(x,.04,y); o.rotation.y=ry; continue; }
-    if(a.k==='builder'){ o.position.set(a.x,0,a.y); o.rotation.y=-.8; a.hammer.rotation.z=Math.sin(t/90)*.9; continue; }
+    if(a.k==='builder'){ o.position.set(a.x,0,a.y); o.rotation.y=-.8; a.hammer.rotation.z=Math.sin(t/150)*.9; continue; }
     if(a.k==='sleep'){ o.position.set(a.x,.05,a.y); continue; }
+    if(a.wait>0){ a.wait-=dt; pose(a,o,0,0,0,dt); continue; }
     const dx=a.tx-a.x, dy=a.ty-a.y, dist=Math.hypot(dx,dy);
-    if(dist<.05){ if(a.box){ a.tx=a.box[0]+Math.random()*(a.box[2]-a.box[0]); a.ty=a.box[1]+Math.random()*(a.box[3]-a.box[1]); } else if(prayer&&mosque&&!a.kid){ a.tx=mosque.x+mosque.sz/2+(Math.random()-.5)*.3; a.ty=mosque.y+mosque.sz+.15; } else { a.tx=.5+Math.random()*(Gs-1); a.ty=.5+Math.random()*(Gs-1); } continue; }
-    const st=Math.min(dist,a.sp*dt); a.x+=dx/dist*st; a.y+=dy/dist*st; o.position.set(a.x,Math.abs(Math.sin(t/110+a.x*9))*.025,a.y); o.rotation.y=Math.atan2(dx,dy); } }
+    if(dist<.05){ a.wait=400+Math.random()*2600; if(a.box){ a.tx=a.box[0]+Math.random()*(a.box[2]-a.box[0]); a.ty=a.box[1]+Math.random()*(a.box[3]-a.box[1]); } else if(prayer&&mosque&&!a.kid){ a.tx=mosque.x+mosque.sz/2+(Math.random()-.5)*.3; a.ty=mosque.y+mosque.sz+.15; } else { a.tx=.5+Math.random()*(Gs-1); a.ty=.5+Math.random()*(Gs-1); } continue; }
+    const st=Math.min(dist,a.sp*dt); a.x+=dx/dist*st; a.y+=dy/dist*st; pose(a,o,dx,dy,st,dt); } }
 
 // ---------- البناء والتحديث ----------
 const smokes=[];
@@ -813,7 +827,7 @@ R.world=()=>world;
 R.look=(x,z,d)=>{ target.set(x,0,z); if(d) dist=d*FK; };
 R.dist=()=>dist/FK;
 R.setScene=sc=>{ const ch=sceneSpec.type!==sc.type||sceneSpec.sid!==sc.sid||sceneSpec.cid!==sc.cid; sceneSpec=sc; if(ch){ worldKey=''; R.fit(); } };
-R.dbg=()=>agents.filter(a=>a.k==='trip').map(a=>[a.kind,+(a.x||0).toFixed(2),+(a.y||0).toFixed(2),a.i,Math.round(a.wait||0)]); R.scene=()=>sceneSpec; R.setGhost=g=>{ ghost=g; }; R.ghost=()=>ghost;
+R.agentsDbg=()=>agents.map(a=>[a.k,+(a.x||0).toFixed(2),+(a.y||0).toFixed(2),a.o.visible]); R.dbg=()=>agents.filter(a=>a.k==='trip').map(a=>[a.kind,+(a.x||0).toFixed(2),+(a.y||0).toFixed(2),a.i,Math.round(a.wait||0)]); R.scene=()=>sceneSpec; R.setGhost=g=>{ ghost=g; }; R.ghost=()=>ghost;
 // كاميرا: سحب وتكبير يمرّان عبر R.cam
 R.cam={ get x(){return 0;}, set x(v){}, get y(){return 0;}, set y(v){}, get z(){return 60*FK/dist;}, set z(v){} };
 R.pan=(dx,dy)=>{ const a=R.inv(W/2,H/2), b=R.inv(W/2-dx,H/2-dy); target.x+=b[0]-a[0]; target.z+=b[1]-a[1]; };
