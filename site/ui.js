@@ -219,19 +219,18 @@ function helpsSheet(){ const s=me(), h=s.helps, now=E.now();
 }
 
 // ---------- المدينة ----------
+let cityOpen=false;
 function cityOverlay(v,c){
   const s=me(); const st=E.cityStage(c); const box=document.createElement('div'); box.className='cityTop'; v.appendChild(box);
   if(!c.woke){ const n=E.l3Count(c), need=Math.ceil(E.cityHoods(c).length/2);
     box.innerHTML='<div class="pill" style="width:100%;max-width:520px;margin:auto"><b class="k" style="font-size:22px">مدينة '+esc(c.name)+' نائمة 😴</b><br>'+ar(n)+' أحياء من '+ar(E.cityHoods(c).length)+' بلغت «حي عامر» — تستيقظ عند '+ar(need)+'.<div class="cbar" style="margin-top:6px"><i style="width:'+Math.min(100,100*n/need)+'%;background:var(--cu)"></i></div><span class="small muted">المتقدمون لا يفتحونها وحدهم: اسحب إخوانك معك. وأول مدينة تستيقظ: +٥٠ لصندوقها.</span></div>'; return; }
   const amin=c.amin!=null?E.st(c.amin):null; const prog=E.cityDone(c); const nextAt=[5,5,13,21,21][st];
   const cur=c.bld.find(b=>b.st==='build');
-  box.innerHTML='<div class="pill"><b>مدينة '+esc(c.name)+'</b> · '+E.CITY_STAGES[st]+(S().coty===c.id?' · <span class="tag t-wait">'+E.T('coty')+'</span>':'')+'</div>'+
-    '<div class="pill">'+esc(E.T('fund'))+': <b>'+fmt(c.fund)+'</b></div>'+
-    '<div class="pill">'+esc(E.T('amin'))+': <b>'+(amin?'حي '+ar(amin.hay):'لم يُنتخب بعد')+'</b></div>'+
-    '<div class="pill">'+(cur?'المقاول يبني '+esc(E.bn(cur.n))+' — '+E.dur(cur.t1-E.now()):'المقاول فاضي')+'</div>'+
-    '<div class="pill">المباني '+ar(prog)+(st<4?' — المرحلة التالية عند '+ar(nextAt):'')+'</div>'+
-    (c.bld.some(b=>b.n==='مطار')?'':'<div class="pill">✈️ باقي على المطار: '+ar(D_remaining(c))+' مبنى</div>');
-  const act=document.createElement('div'); act.className='cityTop'; act.style.top='auto'; act.style.bottom='14px'; act.style.justifyContent='center'; v.appendChild(act);
+  // شريط مختصر: الاسم والصندوق فقط، والتفاصيل عند الضغط
+  const det=[E.CITY_STAGES[st]+(S().coty===c.id?' · '+E.T('coty'):''), esc(E.T('amin'))+': '+(amin?'حي '+ar(amin.hay):'لم يُنتخب بعد'), cur?'المقاول يبني '+esc(E.bn(cur.n))+' — '+E.dur(cur.t1-E.now()):'المقاول فاضي', 'المباني '+ar(prog)+(st<4?' — المرحلة التالية عند '+ar(nextAt):''), c.bld.some(b=>b.n==='مطار')?'':'✈️ باقي على المطار: '+ar(D_remaining(c))+' مبنى'].filter(Boolean);
+  box.innerHTML='<button class="cMini" id="cMini"><b>مدينة '+esc(c.name)+'</b> · 💰 '+fmt(c.fund)+' <span class="muted">'+(cityOpen?'▴':'▾')+'</span></button>'+(cityOpen?'<div class="cDet">'+det.map(x=>'<div>'+x+'</div>').join('')+'</div>':'');
+  box.querySelector('#cMini').onclick=()=>{ cityOpen=!cityOpen; render(); };
+  const act=document.createElement('div'); act.className='cityTop'; act.style.top='auto'; act.style.bottom='14px'; act.style.justifyContent='center'; act.classList.add('cAct'); v.appendChild(act);
   let ah='';
   if(c.vote){ const voted=c.vote.voted[s.id]; ah+='<button class="b-cu" id="cVote">'+(voted?'✓ صوّتّ — النتيجة بعد '+E.dur(c.vote.close-E.now()):'🗳️ صوّت لأمين المدينة')+'</button>'; }
   if(aminMode){ ah+='<button class="b-gr" id="cCol"'+(c.pend?'':' disabled')+'>💰 حصّل دخل المدينة ('+fmt(c.pend)+')</button><button class="b-cu" id="cBuild">🔨 ابنِ للمدينة</button><button class="b-line" id="cMsg">✉️ رسالة لأهل المدينة</button>'; }

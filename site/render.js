@@ -580,8 +580,44 @@ function drawNeed(spr,c,d){ const cv=spr.userData.c, x=cv.getContext('2d'), W=cv
   x.fillStyle='#3A3A3A'; x.font='700 22px "IBM Plex Sans Arabic",sans-serif'; x.fillText('الصندوق '+E.fmt(c.fund)+' / '+E.fmt(d.p)+' '+E.T('cur'),W/2,125); spr.userData.t.needsUpdate=true; }
 // ---------- عالم المدينة: نهر يشقّها والأحياء على ضفتيه، وريف وغابات حولها ----------
 // الوحدة: وحدة المدينة (قطعة الحي ٥×٥). nature() يرسم الريف في أي مقياس: المدينة (u=1) أو الحي (u=S)
-const riverZ=(c,x)=>.22*Math.sin(x*.21+c.id*1.7)+.1*Math.sin(x*.53+c.id);
-function cityExtent(c){ const lay=E.cityLayout(c), n=E.cityHoods(c).length; let [x0,z0,x1,z1]=lay.core; lay.centers.slice(0,n).forEach(([x,z])=>{ x0=Math.min(x0,x-3.2); x1=Math.max(x1,x+3.2); z0=Math.min(z0,z-3.2); z1=Math.max(z1,z+3.2); }); return [x0,z0,x1,Math.max(z1,3)]; }
+// هندسة عالم المدينة (وحدات المدينة): المدينة في الوسط، والأحياء في حلقات حولها، وطريق من المدينة لكل حي،
+// ونهران ينزلان بشلالين من الجبال ويلتفّان بين الأحياء، وغابة تغطي الباقي
+const RAD=Math.PI/180;
+function cityWorld(c){ const key=c.id+'|'+E.cityHoods(c).length; if(cityWorld.k===key) return cityWorld.v; const lay=E.cityLayout(c), n=E.cityHoods(c).length, used=lay.centers.slice(0,n);
+  let ri=0, cnt=0; E.RINGS.forEach(([k],i)=>{ if(n>cnt) ri=i; cnt+=k; }); const Rout=E.RINGS[ri][1], Rm=Rout+13;
+  let [x0,z0,x1,z1]=lay.core; used.forEach(([x,z])=>{ x0=Math.min(x0,x-3.3); x1=Math.max(x1,x+3.3); z0=Math.min(z0,z-3.3); z1=Math.max(z1,z+3.3); });
+  const half=lay.core[2]+.35;
+  // الطرق: من حافة المدينة إلى مدخل كل حي بانحناءة خفيفة
+  const roads=used.map(([hx,hz],i)=>{ const a=lay.ang[i], ca=Math.cos(a), sa=Math.sin(a), t0=half/Math.max(Math.abs(ca),Math.abs(sa)), R=0; const P0=[ca*t0,sa*t0]; // ينتهي الطريق في منتصف ضلع الحي المقابل للمدينة، حيث يبدأ ممر الحي
+    const nx=Math.abs(ca)>Math.abs(sa)?-Math.sign(ca):0, nz=nx?0:-Math.sign(sa), P2=[hx+nx*2.5,hz+nz*2.5], L=Math.hypot(P2[0]-P0[0],P2[1]-P0[1]); const P1=[P2[0]+nx*L*.45,P2[1]+nz*L*.45]; const pts=[]; for(let k=0;k<=24;k++){ const t=k/24, u=1-t; pts.push([u*u*P0[0]+2*u*t*P1[0]+t*t*P2[0], u*u*P0[1]+2*u*t*P1[1]+t*t*P2[1]]); } return pts; });
+  // النهران: من الشلال عند سفح الجبل إلى قرب المدينة، ثم يلتف بين الأحياء ويخرج إلى الأفق
+  const RR=15.4, rivers=[[117,45],[261,333]].map(([aIn,aOut],j)=>{ const pts=[], wig=(t,k)=>Math.sin(t*.45+j*2+k)*.7;
+    for(let r=Rm-2.5;r>RR+1.5;r-=.45){ const a=aIn*RAD, w=wig(r,0)*Math.min(1,(r-RR-1.5)/3); pts.push([Math.cos(a)*r-Math.sin(a)*w, Math.sin(a)*r+Math.cos(a)*w]); }
+    const A0=aIn, A1=aOut<aIn?aOut:aOut-360; for(let k=0;k<=40;k++){ const a=(A0+(A1-A0)*k/40)*RAD, r=RR+Math.sin(k/40*Math.PI)*.6; pts.push([Math.cos(a)*r,Math.sin(a)*r]); }
+    for(let r=RR+1.5;r<110;r+=.45){ const a=aOut*RAD, w=wig(r,1)*Math.min(1,(r-RR-1.5)/3); pts.push([Math.cos(a)*r-Math.sin(a)*w, Math.sin(a)*r+Math.cos(a)*w]); }
+    return {pts,src:pts[0],dir:Math.atan2(pts[1][1]-pts[0][1],pts[1][0]-pts[0][0])}; });
+  // الجسور: حيث يعبر الطريق النهر
+  const bridges=[]; roads.forEach(rd=>rivers.forEach(rv=>{ let best=null; rd.forEach((p,k)=>{ if(!k) return; rv.pts.forEach(q=>{ const d=Math.hypot(p[0]-q[0],p[1]-q[1]); if(d<.45&&(!best||d<best.d)) best={d,p,k}; }); }); if(best){ const a=rd[best.k-1]; bridges.push([best.p[0],best.p[1],Math.atan2(-(best.p[1]-a[1]),best.p[0]-a[0])]); } }));
+  // الجبال: نصف حلقة خلف المدينة (بعيداً عن الكاميرا)
+  const r=E.rng(c.id*53+7), mounts=[]; for(let a=100;a<=340;a+=13+r()*9){ const R=Rm+2+r()*5, h=6+r()*6; mounts.push([Math.cos(a*RAD)*R,Math.sin(a*RAD)*R,4.5+r()*3,h]); if(r()<.6){ const R2=R+6+r()*6; mounts.push([Math.cos((a+6)*RAD)*R2,Math.sin((a+6)*RAD)*R2,6+r()*3,h*1.35]); } }
+  const v={lay,n,used,roads,rivers,bridges,mounts,Rm,ext:[x0,z0,x1,z1]}; cityWorld.k=key; cityWorld.v=v; return v; }
+function cityExtent(c){ return cityWorld(c).ext; }
+const dSeg=(x,z,pts)=>{ let m=1e9; for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], dx=b[0]-a[0], dz=b[1]-a[1], L=dx*dx+dz*dz||1, t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/L)); const d=Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz); if(d<m) m=d; } return m; };
+// جبل كرتوني: سفح أخضر وصخر وقمة ثلجية
+function mountain(rad,h,seed){ const g=new T.Group(); const r=E.rng(seed);
+  const base=new T.Mesh(new T.ConeGeometry(rad*1.25,h*.32,9),mat('#6FAE4A')); base.position.y=h*.16; g.add(base);
+  const rock=new T.Mesh(new T.ConeGeometry(rad,h,8),mat(r()<.5?'#A39383':'#9C8B78')); rock.position.y=h/2; rock.rotation.y=r()*3; g.add(rock);
+  const cap=new T.Mesh(new T.ConeGeometry(rad*.34,h*.34,8),mat('#FFFFFF')); cap.position.y=h*.83+.01; cap.rotation.y=rock.rotation.y; g.add(cap);
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } }); return g; }
+// شلال: ماء ينزل من الجبل إلى بركة يبدأ منها النهر
+function waterfall(x,z,dir,w,h){ const g=new T.Group(); const wt=M('fallTex',()=>{ const t=TX.water().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=T.RepeatWrapping; t.repeat.set(1,3); return t; });
+  const wm=M('fallMat',()=>lin(new T.MeshToonMaterial({map:wt,gradientMap:TOON,color:'#DDF4FF',side:T.DoubleSide})));
+  const fall=new T.Mesh(new T.PlaneGeometry(w,h),wm); fall.position.set(0,h/2,-w*.35); g.add(fall);
+  const cliff=new T.Mesh(new T.BoxGeometry(w*2.4,h*1.08,w*1.4),mat('#8E7F6E')); cliff.position.set(0,h*.54,-w*1.1); cliff.castShadow=true; g.add(cliff);
+  const pool=new T.Mesh(new T.CircleGeometry(w*1.1,20),M('riverMat',()=>lin(new T.MeshToonMaterial({gradientMap:TOON,color:'#BFE8FF'})))); pool.rotation.x=-Math.PI/2; pool.position.set(0,.035,w*.2); g.add(pool);
+  const foam=[]; for(let i=0;i<6;i++){ const f=new T.Mesh(new T.SphereGeometry(w*.16,8,6),mat('#FFFFFF')); g.add(f); foam.push(f); }
+  g.userData.anim=t=>{ wt.offset.y=t/700; foam.forEach((f,i)=>{ const k=(t/900+i/6)%1; f.position.set((i/5-.5)*w*.8,k*w*.3,-w*.15+k*w*.3); f.scale.setScalar(1.1-k*.6); }); };
+  g.position.set(x,0,z); g.rotation.y=-dir+Math.PI/2; return g; }
 function riverPath(pts,w,seed,k,bridges){ const g=new T.Group();
   const bank=new T.Mesh(strip(pts,w+.9*k,.006),mtex('sand',TX.sand())); bank.receiveShadow=true; g.add(bank);
   const wt=M('riverTex',()=>{ const t=TX.water().clone(); t.needsUpdate=true; t.repeat.set(1,1); return t; });
@@ -597,33 +633,21 @@ function riverPath(pts,w,seed,k,bridges){ const g=new T.Group();
   g.userData.anim=t=>{ wt.offset.y=-t/9000; ducks.forEach((d,i)=>{ const f=((t/(26000+i*5000)+i*.33)%1)*(pts.length-2), j=Math.floor(f), a=pts[j], b=pts[j+1], e=f-j; d.position.set(a[0]+(b[0]-a[0])*e, .04+Math.sin(t/400+i)*.01, a[1]+(b[1]-a[1])*e+(i-1)*w*.18); d.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1])-Math.PI/2; }); };
   return g; }
 // m: {f: تحويل من وحدات المدينة إلى المشهد, u: وحدات المشهد لكل وحدة مدينة, ks: حجم الشجر, dens: كثافة الشجر, clip: حدود الرسم بوحدات المدينة}
-function nature(c,m){ const g=new T.Group(), lay=E.cityLayout(c), n=E.cityHoods(c).length, ext=cityExtent(c), r=E.rng(c.id*29+11), u=m.u, ks=m.ks;
-  const cl=m.clip||[ext[0]-16,ext[1]-14,ext[2]+16,ext[3]+14]; const inC=(x,z)=>x>cl[0]&&x<cl[2]&&z>cl[1]&&z<cl[3];
-  const cut=([x0,z0,x1,z1])=>[Math.max(x0,cl[0]),Math.max(z0,cl[1]),Math.min(x1,cl[2]),Math.min(z1,cl[3])];
-  // النهر
-  const pts=[]; for(let x=cl[0]-2;x<=cl[2]+2;x+=.4/u*1.6) pts.push(m.f(x,riverZ(c,x)));
-  const brs=[0,-12,12,-24,24].filter(x=>x>ext[0]-1&&x<ext[2]+1&&inC(x,0)).map((x,i)=>{ const [bx,bz]=m.f(x,riverZ(c,x)); return [bx,bz,Math.PI/2,i===0]; });
-  g.add(riverPath(pts,.7*u,c.id+1,Math.max(1,u*.35),brs));
-  // الغابات والبساتين
-  const fg=new T.Group(); LOD=.45; const cols=['#3F8F35','#4FA83A','#2F7A30','#5DB040','#3A8A3A'];
-  const busy=[]; lay.centers.slice(0,n).forEach(([x,z])=>busy.push([x-2.95,z-2.95,x+2.95,z+2.95])); busy.push([lay.core[0]-.4,lay.core[1]-.4,lay.core[2]+.4,lay.core[3]+.6]);
-  const free=(x,z)=>!busy.some(([a,b,c2,d])=>x>a&&x<c2&&z>b&&z<d)&&Math.abs(z-riverZ(c,x))>.75&&Math.abs(x)>.45;
-  const grove=(rc,d,big)=>{ const [x0,z0,x1,z1]=cut(rc); if(x1<=x0||z1<=z0) return; const N=Math.min(1600,Math.round((x1-x0)*(z1-z0)*u*u*d));
-    for(let i=0;i<N;i++){ const x=x0+r()*(x1-x0), z=z0+r()*(z1-z0); if(!free(x,z)) continue; const kd=r(); let o; if(kd<.15) o=palm(1.2*ks); else if(kd<.88) o=tree((big?1.3+r()*1.1:.9+r()*.7)*ks,cols[i%5],kd<.22); else o=bush(1.6*ks); const [tx,tz]=m.f(x,z); o.position.set(tx,0,tz); o.rotation.y=r()*6; fg.add(o); } };
-  const D=m.dens;
-  grove([ext[0]-16,ext[1]-14,ext[2]+16,ext[1]-1.2],D,1);            // غابة الشمال
-  grove([ext[0]-16,ext[3]+5.5,ext[2]+16,ext[3]+14],D,1);            // غابة الجنوب (بعد الحقول)
-  grove([ext[0]-16,ext[1]-1.2,ext[0]-7,-1],D,1); grove([ext[2]+7,ext[1]-1.2,ext[2]+16,-1],D,1);
-  lay.centers.slice(n).forEach(([x,z])=>{ if(x-2.5>ext[0]-.5&&x+2.5<ext[2]+.5&&z-2.5>ext[1]-.5&&z+2.5<ext[3]+.5) grove([x-2.4,z-2.4,x+2.4,z+2.4],D*.55,0); });
-  // صفوف شجر حول قطع الأحياء (سياج أخضر بين الجيران)
-  lay.centers.slice(0,n).forEach(([cx,cz])=>{ for(const sd of [-1,1]) for(let t=-2.6;t<=2.6;t+=.36){ if(Math.abs(t)<.5) continue; for(const [x,z] of [[cx+t,cz+sd*2.72],[cx+sd*2.72,cz+t]]){ if(!inC(x,z)) continue; const o=tree((.8+r()*.4)*ks,cols[(x*7+z*3|0)&3]); const [tx,tz]=m.f(x,z); o.position.set(tx,0,tz); fg.add(o); } } });
-  LOD=1; const mg=mergeStatic(fg); mg.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); g.add(mg);
-  // حقول وقش على أطراف المدينة قرب النهر
-  const pg=new T.Group(); const fld=(x0,z0,w,d,kind)=>{ const [a,b]=cut([x0,z0,x0+w,z0+d]); const [c2,d2]=cut([x0,z0,x0+w,z0+d]).slice(2); if(c2-a<.6||d2-b<.6) return; const [tx,tz]=m.f(a,b); pg.add(field(tx,tz,(c2-a)*u,(d2-b)*u,kind,r)); };
-  const xL=ext[0], xR=ext[2], zS=ext[3];
-  fld(xL-6.5,1.4,5,3.2,'wheat'); fld(xL-6.5,5.2,5,3,'veg'); fld(xR+1.5,1.4,5,3.2,'veg'); fld(xR+1.5,5.2,5,3,'pumpkin'); fld(xL+2,zS+.8,6,3.6,'wheat'); fld(xR-8,zS+.8,6,3.6,'veg'); fld(xL-6.5,-6,5,3.6,'pumpkin'); fld(xR+1.5,-6,5,3.6,'wheat');
-  for(let i=0;i<6;i++){ const x=xL-1.2-(i%2)*.5, z=2+i*.6; if(!inC(x,z)) continue; const h=hayBale(); h.scale.setScalar(1.6*ks); const [tx,tz]=m.f(x,z); h.position.set(tx,0,tz); pg.add(h); }
-  if(pg.children.length){ const mf=mergeStatic(pg); mf.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); g.add(mf); }
+function nature(c,m){ const g=new T.Group(), W=cityWorld(c), lay=W.lay, r=E.rng(c.id*29+11), u=m.u, ks=m.ks;
+  const Rf=W.Rm+4, cl=m.clip||[-Rf,-Rf,Rf,Rf]; const inC=(x,z)=>x>cl[0]&&x<cl[2]&&z>cl[1]&&z<cl[3];
+  // النهران والشلالان
+  W.rivers.forEach((rv,j)=>{ const pts=rv.pts.filter(([x,z])=>x>cl[0]-3&&x<cl[2]+3&&z>cl[1]-3&&z<cl[3]+3); if(pts.length>2) g.add(riverPath(pts.map(p=>m.f(p[0],p[1])),.75*u,c.id+1+j,Math.max(1,u*.35),W.bridges.filter(b=>inC(b[0],b[1])&&dSeg(b[0],b[1],rv.pts)<.6).map(b=>{ const [bx,bz]=m.f(b[0],b[1]); return [bx,bz,b[2],true]; })));
+    const [wx,wz]=m.f(rv.src[0],rv.src[1]); g.add(waterfall(wx,wz,rv.dir,1.3*u,3.4*u)); });
+  // الجبال (تظهر من بعيد حتى داخل الحي)
+  const mg=new T.Group(); W.mounts.forEach(([x,z,rad,h],i)=>{ const mo=mountain(rad*u,h*u,c.id*17+i); const [tx,tz]=m.f(x,z); mo.position.set(tx,0,tz); mg.add(mo); }); g.add(mergeStatic(mg));
+  // الغابة: كل ما سوى المدينة والأحياء والطرق والأنهار والجبال
+  const fg=new T.Group(); LOD=.45; const cols=['#3F8F35','#4FA83A','#2F7A30','#5DB040','#3A8A3A','#2E6E2C'];
+  const core=lay.core; const clear=(x,z)=>{ if(x>core[0]-.9&&x<core[2]+.9&&z>core[1]-.9&&z<core[3]+.9) return false; for(const [hx,hz] of W.used) if(Math.abs(x-hx)<3.05&&Math.abs(z-hz)<3.05) return false;
+    for(const rd of W.roads) if(dSeg(x,z,rd)<.5) return false; for(const rv of W.rivers) if(dSeg(x,z,rv.pts)<.85) return false; for(const [mx,mz,rad] of W.mounts) if(Math.hypot(x-mx,z-mz)<rad*1.15) return false; return true; };
+  const [x0,z0,x1,z1]=cl; const N=Math.min(m.cap||2600,Math.round((x1-x0)*(z1-z0)*u*u*m.dens));
+  for(let i=0;i<N;i++){ const x=x0+r()*(x1-x0), z=z0+r()*(z1-z0); if(Math.hypot(x,z)>Rf) continue; if(!clear(x,z)) continue; const kd=r(); let o;
+    if(kd<.1) o=palm(1.2*ks); else if(kd<.9) o=tree((1.2+r()*1.3)*ks,cols[i%6],kd<.16); else o=bush(1.6*ks); const [tx,tz]=m.f(x,z); o.position.set(tx,0,tz); o.rotation.y=r()*6; fg.add(o); }
+  LOD=1; const mf=mergeStatic(fg); mf.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); g.add(mf);
   return g; }
 // سياق المدينة حول الحي: الريف القريب كما هو، ثم الأحياء المجاورة (على الضفة الأخرى من النهر...) بنفس المقياس
 function cityContext(s){ const c=E.city(s.city), lay=E.cityLayout(c), i=E.cityHoods(c).indexOf(s), ctr=lay.centers[i]; if(!ctr) return null;
@@ -631,42 +655,39 @@ function cityContext(s){ const c=E.city(s.city), lay=E.cityLayout(c), i=E.cityHo
   const cg=buildCity(c,{s,pad,S,cx,cz}); cg.scale.setScalar(S); cg.position.set(Gs/2-cx*S,0,Gs/2-cz*S);
   cg.traverse(o=>{ if(o.isSprite){ o.scale.multiplyScalar(1.5/S); } });
   const g=new T.Group(); g.add(cg);
-  g.add(nature(c,{f:(X,Z)=>[(X-cx)*S+Gs/2,(Z-cz)*S+Gs/2],u:S,ks:1,dens:.22,clip:[cx-10,cz-10,cx+10,cz+10]}));
+  g.add(nature(c,{f:(X,Z)=>[(X-cx)*S+Gs/2,(Z-cz)*S+Gs/2],u:S,ks:1,dens:.2,cap:2200,clip:[cx-12,cz-12,cx+12,cz+12]}));
   SUR=[]; return g; }
 
 // ---------- مشهد المدينة ----------
 function buildCity(c,ctx){ const g=new T.Group(); const has=n=>c.bld.some(b=>b.n===n&&b.st==='done');
-  const hoods=E.cityHoods(c); const lay=E.cityLayout(c); const paved=has('طريق سريع'); const ext=cityExtent(c), n=hoods.length;
-  if(!ctx){ g.add(island(-40,40)); g.add(nature(c,{f:(X,Z)=>[X,Z],u:1,ks:.55,dens:.55})); }
+  const hoods=E.cityHoods(c); const W=cityWorld(c), lay=W.lay; const paved=has('طريق سريع'); const ext=W.ext, n=hoods.length;
+  if(!ctx){ g.add(island(-60,60)); g.add(nature(c,{f:(X,Z)=>[X,Z],u:1,ks:.6,dens:.75})); }
   const near=(x,z,R)=>!ctx||Math.hypot(x-ctx.cx,z-ctx.cz)<R;
   const dm=mtex('dirtroad',TX.path()); const am=mtex('asphalt',TX.asphalt()); const sm=paved?am:dm; const H=ctx?.006:.012;
-  const road=(x0,z0,x1,z1,w)=>{ if(Math.abs(x1-x0)>Math.abs(z1-z0)) g.add(Box(Math.abs(x1-x0),H,w,sm,(x0+x1)/2,0,z0)); else g.add(Box(w,H,Math.abs(z1-z0),sm,x0,0,(z0+z1)/2)); };
-  // طريقان على ضفتي النهر، وشارع رئيسي من أراضي المشاريع عبر الجسر، وشوارع حول كل حي
-  const RX0=ext[0]-1, RX1=ext[2]+1; for(let x=RX0;x<RX1;x+=.5){ const z=riverZ(c,x+.25); for(const sd of [-1,1]) g.add(Box(.52,H,.32,sm,x+.25,0,z+sd*.92)); }
-  road(0,lay.core[3],0,-1.0,.55); road(0,1.0,0,ext[3]-.2,.55); road(lay.core[0],lay.core[3]+.25,lay.core[2],lay.core[3]+.25,.4);
-  lay.centers.slice(0,n).forEach(([x,z])=>{ for(const sd of [-1,1]){ if(!(Math.abs(z)===4&&sd===-Math.sign(z))) road(x-3.17,z+sd*3,x+3.17,z+sd*3,.34); road(x+sd*3,z-3,x+sd*3,z+3,.34); }
-    for(const sd of [-1,1]){ road(x,z+sd*2.5,x,z+sd*3,.26); road(x+sd*2.5,z,x+sd*3,z,.26); } });
-  if(paved){ const lm=mat('#FFD23F'); for(let x=RX0;x<RX1;x+=.9){ for(const sd of [-1,1]) g.add(Box(.4,.004,.04,lm,x,H+.002,riverZ(c,x)+sd*.92)); } for(let z=ext[1];z<ext[3];z+=.9){ if(Math.abs(z)<1.2) continue; g.add(Box(.04,.004,.4,lm,0,H+.002,z)); } }
-  if(has('كورنيش البحر')&&!ctx){ const wm=mtex('water',TX.water(),{roughness:.15,metalness:.1}); const W2=ext[2]-ext[0]+30; const sea=new T.Mesh(new T.BoxGeometry(W2,.05,7),wm); sea.position.set((ext[0]+ext[2])/2,0,ext[3]+5.2); g.add(sea); g.userData.sea=wm; g.add(Box(W2,.06,1,mtex('sand',TX.sand()),(ext[0]+ext[2])/2,0,ext[3]+1.4)); }
+  // طريق من المدينة إلى كل حي، وطريق دائري حول أراضي المشاريع
+  W.roads.forEach(rd=>{ const ms=new T.Mesh(strip(rd,.5,H+.004),sm); ms.receiveShadow=true; g.add(ms); if(paved){ const lm=new T.Mesh(strip(rd,.05,H+.008),mat('#FFD23F')); g.add(lm); } });
+  const cr=lay.core; for(const [x,z,w,d] of [[(cr[0]+cr[2])/2,cr[1],cr[2]-cr[0]+.5,.5],[(cr[0]+cr[2])/2,cr[3],cr[2]-cr[0]+.5,.5],[cr[0],(cr[1]+cr[3])/2,.5,cr[3]-cr[1]+.5],[cr[2],(cr[1]+cr[3])/2,.5,cr[3]-cr[1]+.5]]) g.add(Box(w,H,d,sm,x,0,z));
+  for(let i=1;i<5;i++){ const p=cr[0]+.5+i*3.6-.3; g.add(Box(.3,H*.8,cr[3]-cr[1],sm,p,0,(cr[1]+cr[3])/2)); const q=cr[1]+.5+i*3.6-.3; g.add(Box(cr[2]-cr[0],H*.8,.3,sm,(cr[0]+cr[2])/2,0,q)); }
+  if(has('كورنيش البحر')&&!ctx){ const wm=mtex('water',TX.water(),{roughness:.15,metalness:.1}); const sea=new T.Mesh(new T.CircleGeometry(9,32),wm); sea.rotation.x=-Math.PI/2; sea.position.set(ext[2]+8,.02,ext[3]+8); g.add(sea); g.userData.sea=wm; }
   // الأحياء: مصغّرات حقيقية في مواقعها، تظهر كلما انضم حي جديد
   hoods.forEach((s,i)=>{ const ct=lay.centers[i]; if(!ct) return; if(ctx&&s===ctx.s) return; const [cx,cz]=ct; const L=E.lvlOf(s); const pg=new T.Group(); pg.position.set(cx-E.HS/2,0,cz-E.HS/2);
     pg.add(hoodMini(s,E.HS,2.6,!!ctx&&near(cx,cz,6.5)));
-    const lab=signSprite((c.amin===s.id?'🔑 ':'')+'حي '+(s.hayName||E.ar(s.hay)),c.woty===s.id?'#F28C28':(s.id===E.get().me?'#2F8F4A':'#9B5B2E'),'#FFF6E2',.6); lab.position.set(E.HS/2,1.9+L*.12,E.HS/2); pg.add(lab);
+    const lab=signSprite((c.amin===s.id?'🔑 ':'')+'حي '+(s.hayName||E.ar(s.hay)),c.woty===s.id?'#F28C28':(s.id===E.get().me?'#2F8F4A':'#9B5B2E'),'#FFF6E2',ctx?.6:1.05); lab.position.set(E.HS/2,1.9+L*.12,E.HS/2); pg.add(lab);
     pg.userData.pick={kind:'plot',s}; g.add(pg); picks.push(pg); });
   // أراضي مشاريع المدينة خلف الصف الأول، تُبنى بالترتيب
   const cb=c.bld.filter(b=>b.sz); let signs=0;
-  lay.lots.forEach(([lx,lz],i)=>{ if(!near(lx+1.5,lz+1.5,14)) return; const b=cb[i]; g.add(Box(3,ctx?.004:.035,3,mtex('padSoil',TX.path(),{color:'#F2DDB5'}),lx+1.5,0,lz+1.5)); if(!b) g.add(Box(2.7,ctx?.008:.045,2.7,(i%2?mtex('lawnA',TX.lawn(),{color:'#8CC65E'}):mtex('lawnB',TX.lawn(),{color:'#7AB650'})),lx+1.5,0,lz+1.5));
+  lay.lots.forEach(([lx,lz],i)=>{ if(!near(lx+1.5,lz+1.5,22)) return; const b=cb[i]; g.add(Box(3,ctx?.004:.035,3,mtex('padSoil',TX.path(),{color:'#F2DDB5'}),lx+1.5,0,lz+1.5)); if(!b) g.add(Box(2.7,ctx?.008:.045,2.7,(i%2?mtex('lawnA',TX.lawn(),{color:'#8CC65E'}):mtex('lawnB',TX.lawn(),{color:'#7AB650'})),lx+1.5,0,lz+1.5));
     if(b){ let m; const off=(3-b.sz)/2; if(b.st==='build'){ m=construction(b.sz,true); const bar=dynSprite(300,92,.45); bar.position.set(b.sz/2,2.3,b.sz/2); m.add(bar); m.userData.bar=bar; } else { m=new T.Group(); const mm2=model(b.n,b.sz,{}); if(mm2.userData.smoke) m.userData.smoke=mm2.userData.smoke; m.add(mergeStatic(mm2)); } m.position.set(lx+off,0,lz+off); b._lx=lx+off; b._ly=lz+off; m.userData.cbld=b; g.add(m); picks.push(m); }
     else { for(const [x,z] of [[.1,.1],[2.9,.1],[.1,2.9],[2.9,2.9]]) g.add(Box(.05,.26,.05,mtex('wood',TX.wood()),lx+x,0,lz+z));
       const nx=nextProjects(c)[i-cb.length];
       if(nx){ const pole=G(Cyl(.03,.03,.5,mtex('wood',TX.wood()),-.4,0,0,6),Cyl(.03,.03,.5,mtex('wood',TX.wood()),.4,0,0,6),Box(1,.34,.04,mtex('wood',TX.wood()),0,.42,0)); pole.position.set(lx+1.5,0,lz+1.5); g.add(pole);
         const sp=dynSprite(460,170,.9); sp.position.set(lx+1.5,1.25,lz+1.5); sp.userData.need={c,n:nx.n}; drawNeed(sp,c,nx); needSprites.push(sp); const hit=G(Box(2.6,.6,2.6,new T.MeshBasicMaterial({visible:false}),1.3,0,1.3)); hit.position.set(lx+.2,0,lz+.2); hit.userData.pick={kind:'need',c,n:nx.n}; g.add(sp,hit); }
       else if(signs<2 && c.woke){ signs++; const sb=signBoard('أرض لمشاريع المدينة','#2F8F4A',1.1); sb.position.set(lx+1.5,.42,lz+1.5); g.add(sb,Cyl(.03,.03,.42,mtex('wood',TX.wood()),lx+1.1,0,lz+1.5,6),Cyl(.03,.03,.42,mtex('wood',TX.wood()),lx+1.9,0,lz+1.5,6)); } } });
-  const cz0=lay.core[3]+.25;
+  const cz0=lay.core[3];
   if(ctx) return g;
-  if(has('جسور مشاة')) for(const [x,z,ry] of [[0,cz0,0],[-6,riverZ(c,-6)+.92,0],[6,riverZ(c,6)-.92,0],[0,7,Math.PI/2]]){ const br=G(Box(1.4,.08,.4,mat('#4BA7E0'),0,1.0,0),Cyl(.05,.05,1,mat('#DDD'),-.65,0,0,6),Cyl(.05,.05,1,mat('#DDD'),.65,0,0,6)); br.position.set(x,0,z); br.rotation.y=ry; g.add(br); }
-  if(has('ساهر')){ const s2=G(Cyl(.04,.04,1.2,mat('#555'),0,0,0,8),Box(.25,.18,.2,mat('#333'),0,1.15,0)); s2.position.set(.45,0,-3); g.add(s2); }
-  if(paved) for(const [x,z] of [[-.45,cz0+.4],[.45,riverZ(c,0)+1.3]]){ const tl=AF('city/trafficlight_A',.3,x,z,0,0,1.1); if(tl) g.add(tl); }
+  if(has('جسور مشاة')) for(const [x,z,ry] of [[0,cr[1],0],[0,cr[3],0],[cr[0],0,Math.PI/2],[cr[2],0,Math.PI/2]]){ const br=G(Box(1.4,.08,.4,mat('#4BA7E0'),0,1.0,0),Cyl(.05,.05,1,mat('#DDD'),-.65,0,0,6),Cyl(.05,.05,1,mat('#DDD'),.65,0,0,6)); br.position.set(x,0,z); br.rotation.y=ry; g.add(br); }
+  if(has('ساهر')){ const s2=G(Cyl(.04,.04,1.2,mat('#555'),0,0,0,8),Box(.25,.18,.2,mat('#333'),0,1.15,0)); s2.position.set(cr[2]+.5,0,1); g.add(s2); }
+  if(paved) for(const [x,z] of [[cr[2]+.4,cr[3]+.4],[cr[0]-.4,cr[1]-.4]]){ const tl=AF('city/trafficlight_A',.3,x,z,0,0,1.1); if(tl) g.add(tl); }
   if(has('مطار')){ const pl=G(Sph(.3,mat('#FFFFFF'),0,0,0,4,1,1),Box(.45,.04,2.4,mat('#FFFFFF'),0,0,0),Box(.22,.6,.04,mat('#4BA7E0'),-1,.3,0)); g.add(pl); g.userData.plane=pl; g.userData.planeBox=ext; }
   if(!c.woke){ const zz=[]; const mx=(lay.core[0]+lay.core[2])/2, mz=(lay.core[1]+lay.core[3])/2; for(let i=0;i<6;i++){ const s=signSprite('z','rgba(0,0,0,0)','#FFFFFF',.9); s.position.set(mx-6+i*2.4,3,mz); g.add(s); zz.push(s); } g.userData.zz=zz; }
   return g; }
