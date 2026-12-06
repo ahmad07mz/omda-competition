@@ -125,9 +125,9 @@ E.notify = (s,n)=>{ n.id=S.seq++; n.t=S.t; s.notif.push(n); s.inbox.unshift({...
 
 // ---------- البنّاؤون والمباني ----------
 E.builders = s=>{ const L=E.lvlOf(s); let n = L>=4?4:(L>=2?3:2); if(s.helps.extra && s.helps.extra.until>S.t) n*=2; return n; };
-E.busy = s=>s.bld.filter(b=>b.st==='build').length;
+E.busy = s=>s.bld.filter(b=>b.st==='build'||b.st==='up').length;
 E.moving = s=>s.bld.filter(b=>b.st==='move').length;
-E.has = (s,n)=>s.bld.some(b=>b.n===n && (b.st==='done'||b.st==='move'));
+E.has = (s,n)=>s.bld.some(b=>b.n===n && (b.st==='done'||b.st==='move'||b.st==='up'));
 E.hasAny = (s,n)=>s.bld.some(b=>b.n===n);
 E.reqMissing = (s,def)=>def.req.filter(r=>!E.has(s,r));
 E.available = s=>{ const L=E.lvlOf(s); return D.hay.filter(h=>h.lvl-1<=L && !E.hasAny(s,h.n)); };
@@ -146,15 +146,30 @@ E.canBuild = (s,def)=>{
 E.occupied = (s,ignore)=>{ const o={}; s.bld.forEach(b=>{ if(b===ignore||!b.sz) return; for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) o[(b.x+i)+','+(b.y+j)]=b; }); return o; };
 // شوارع الحي الترابية: شارع كل خمسة مربعات يقسم الأرض إلى مناطق بناء
 E.streetLines = G=>[4,9,14].filter(i=>i<G-2);
-E.isStreet = (s,x,y)=>{ const L=E.streetLines(E.grid(s)); return L.includes(x)||L.includes(y); };
+E.isStreet = (s,x,y)=>{ const G=E.grid(s); if(x<0||y<0||x>=G||y>=G) return false; const L=E.streetLines(G); return L.includes(x)||L.includes(y); };
 E.zones = s=>{ const G=E.grid(s), L=E.streetLines(G); const cuts=[-1,...L,G]; const segs=[]; for(let i=0;i<cuts.length-1;i++) segs.push([cuts[i]+1,cuts[i+1]-1]); const z=[]; segs.forEach(sy=>segs.forEach(sx=>z.push({x0:sx[0],x1:sx[1],y0:sy[0],y1:sy[1]}))); return z; };
 // المصانع لازم تطل على شارع داخلي (للشحن بالشاحنات)
 E.needsRoad = n=>!!(n&&HAYN[n]&&HAYN[n].cat==='صناعة');
 E.onRoad = (s,x,y,sz)=>{ for(let i=-1;i<=sz;i++)for(let j=-1;j<=sz;j++){ const edge=(i===-1||i===sz)!==(j===-1||j===sz); if(edge&&E.isStreet(s,x+i,y+j)&&x+i>=0&&y+j>=0&&x+i<E.grid(s)&&y+j<E.grid(s)) return true; } return false; };
-E.whyNot = (s,x,y,sz,ignore,n)=>{ const G=E.grid(s); if(x<0||y<0||x+sz>G||y+sz>G) return 'خارج الأرض'; const o=E.occupied(s,ignore);
+// أطراف الحي: شريط بعرض ٤ مربعات خارج الطريق المحيط، للمباني الزراعية (مزارع، حظائر، مشتل)
+E.isAgri = n=>!!(n&&HAYN[n]&&HAYN[n].cat==='زراعة');
+E.inEdge = (s,x,y)=>{ const G=E.grid(s); return x>=-6&&y>=-6&&x<=G+5&&y<=G+5 && !(x>=-2&&y>=-2&&x<=G+1&&y<=G+1); };
+E.whyNot = (s,x,y,sz,ignore,n)=>{ const G=E.grid(s);
+  if(x<0||y<0||x+sz>G||y+sz>G){ for(let i=0;i<sz;i++)for(let j=0;j<sz;j++) if(!E.inEdge(s,x+i,y+j)) return E.isAgri(n)?'خارج الأرض وأطرافها':'خارج الأرض';
+    if(!E.isAgri(n)) return 'أطراف الحي للمباني الزراعية فقط'; { const L=E.streetLines(G); for(let i=0;i<sz;i++)for(let j=0;j<sz;j++){ const cx=x+i, cy=y+j; if((cx<0||cx>=G)&&L.includes(cy) || (cy<0||cy>=G)&&L.includes(cx)) return 'لا بناء أمام البوابة'; } } const o=E.occupied(s,ignore); for(let i=0;i<sz;i++)for(let j=0;j<sz;j++) if(o[(x+i)+','+(y+j)]) return 'المكان مشغول'; return ''; }
+  const o=E.occupied(s,ignore);
   for(let i=0;i<sz;i++)for(let j=0;j<sz;j++){ if(o[(x+i)+','+(y+j)]) return 'المكان مشغول'; if(E.isStreet(s,x+i,y+j)) return 'لا بناء على الشارع'; }
   if(E.needsRoad(n)&&!E.onRoad(s,x,y,sz)) return 'المصنع لازم يطل على شارع للشحن'; return ''; };
 E.fits = (s,x,y,sz,ignore,n)=>!E.whyNot(s,x,y,sz,ignore,n);
+E.edgeMark = (s,b)=>{ const G=E.grid(s); b.rx=b.x>=G?b.x-G:null; b.ry=b.y>=G?b.y-G:null; };
+E.edgeFollow = s=>{ const G=E.grid(s); for(const b of s.bld){ if(b.rx!=null) b.x=G+b.rx; if(b.ry!=null) b.y=G+b.ry; } };
+// تطوير المباني الزراعية وتكبيرها (مرتان): كل تطوير يكبّرها مربعاً ويزيد دخلها نصف دخلها الأصلي
+E.upCost = b=>Math.round(HAYN[b.n].p*((b.up||0)?1:.6));
+E.upSpot = (s,b)=>{ const nz=b.sz+1; for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]) if(!E.whyNot(s,b.x+dx,b.y+dy,nz,b,b.n)) return [b.x+dx,b.y+dy]; return null; };
+E.canUp = (s,b)=>{ if(!E.isAgri(b.n)) return 'التطوير للمباني الزراعية فقط'; if(b.st!=='done') return 'المبنى غير جاهز'; if((b.up||0)>=2) return 'وصل أعلى تطوير';
+  if(E.busy(s)>=E.builders(s)) return 'كل البنّائين مشغولون'; if(s.bal<E.upCost(b)) return 'التطوير يكلّف '+fmt(E.upCost(b))+' — رصيدك لا يكفي'; if(!E.upSpot(s,b)) return 'لا مساحة لتكبيره هنا — انقله لمكان أوسع أو لأطراف الحي'; return ''; };
+E.upgrade = (s,b)=>{ const w=E.canUp(s,b); if(w) return w; const p=E.upSpot(s,b); s.bal-=E.upCost(b); b.x=p[0]; b.y=p[1]; b.sz++; b.up=(b.up||0)+1; E.edgeMark(s,b); E.clearDeco(s,b.x,b.y,b.sz);
+  b.st='up'; b.t0=S.t; b.t1=S.t+HAYN[b.n].h*HOUR*.6; return ''; };
 // تخطيط المدينة: المدينة في الوسط وأحياؤها حولها في غابة، ولكل حي طريق منها. الحلقة الأولى ٥ أحياء،
 // وكل عمدة جديد ينضم للمدينة يفتح قطعة حي في الحلقة التالية. الوحدة: قطعة الحي ٥×٥ (E.HS)
 E.HS = 5;
@@ -167,13 +182,14 @@ E.cityLayout = c=>{ const nL=E.D.city.filter(d=>d.sz).length, cols=5, P=3.6, row
   const hoodCells=centers.map(([x,z])=>[x-E.HS/2,z-E.HS/2]);
   return {hoodCells,lots,core,centers,ang}; };
 E.freeSpot = (s,sz,n)=>{ const G=E.grid(s); const r=rng(s.id*97+s.bld.length*13+1); const tries=[];
+  if(E.isAgri(n)){ for(let y=-6;y<=G+6-sz;y++)for(let x=-6;x<=G+6-sz;x++) if(x<0||y<0||x+sz>G||y+sz>G) tries.push([x,y,r()-1]); }
   for(let y=0;y<=G-sz;y++)for(let x=0;x<=G-sz;x++) tries.push([x,y,r()]);
   tries.sort((a,b)=>a[2]-b[2]); for(const [x,y] of tries) if(E.fits(s,x,y,sz,null,n)) return [x,y]; return null; };
 E.startBuild = (s,def,x,y)=>{
   const why=E.canBuild(s,def); if(why) return why;
   if(def.sz){ if(x==null){ const f=E.freeSpot(s,def.sz,def.n); if(!f) return 'لا مكان فارغ في أرضك'; [x,y]=f; } const w=E.whyNot(s,x,y,def.sz,null,def.n); if(w) return w; }
   s.bal-=def.p; const dur=E.buildTime(s,def); if(def.sz) E.clearDeco(s,x,y,def.sz);
-  s.bld.push({uid:S.seq++, n:def.n, x:def.sz?x:-1, y:def.sz?y:-1, sz:def.sz, st:'build', t0:S.t, t1:S.t+dur, cyc:null, paid:def.p});
+  s.bld.push({uid:S.seq++, n:def.n, x:def.sz?x:-1, y:def.sz?y:-1, sz:def.sz, st:'build', t0:S.t, t1:S.t+dur, cyc:null, paid:def.p}); if(def.sz) E.edgeMark(s,s.bld[s.bld.length-1]);
   return '';
 };
 E.complete = (s,b)=>{
@@ -211,10 +227,10 @@ E.startMove = (s,b,x,y)=>{
   { const w=E.whyNot(s,x,y,b.sz,b,b.n); if(w) return w; }
   const def=HAYN[b.n]; const cost=Math.max(5,Math.round(def.p*S.set.moveCost/100));
   if(s.bal<cost) return 'النقل يكلّف '+fmt(cost)+' — رصيدك لا يكفي';
-  s.bal-=cost; E.clearDeco(s,x,y,b.sz); b.st='move'; b.fx=b.x; b.fy=b.y; b.x=x; b.y=y; b.t0=S.t; b.t1=S.t+def.h*HOUR/4; return '';
+  s.bal-=cost; E.clearDeco(s,x,y,b.sz); b.st='move'; b.fx=b.x; b.fy=b.y; b.x=x; b.y=y; E.edgeMark(s,b); b.t0=S.t; b.t1=S.t+def.h*HOUR/4; return '';
 };
 // ---------- الدخل (مثل المزرعة: ينضج ثم يُقطف) ----------
-E.incOf = (s,b)=>{ const def=HAYN[b.n]; let v=def.inc; if(!v) return 0; if(SHOPS.includes(b.n) && !E.has(s,'بيوت')) v=v/2; return v; };
+E.incOf = (s,b)=>{ const def=HAYN[b.n]; let v=def.inc; if(!v) return 0; v+=Math.round(def.inc*.5*(b.up||0)); if(SHOPS.includes(b.n) && !E.has(s,'بيوت')) v=v/2; return v; };
 E.ready = (s,b)=>b.st==='done' && E.incOf(s,b)>0 && b.cyc!=null && S.t-b.cyc>=DAY;
 E.ripe = (s,b)=>b.st==='done' && b.cyc!=null ? Math.min(1,(S.t-b.cyc)/DAY) : 0;
 E.capLeft = s=>{ const d=E.today(); if(s.collected.day!==d) return S.set.marketCap; return Math.max(0,S.set.marketCap - s.collected.amt); };
@@ -433,7 +449,7 @@ E.advance = (ms)=>{
 };
 E.skipDay = ()=>{ E.advance((E.today()+1)*DAY + 16*HOUR - S.t); };
 function settleAll(){
-  for(const s of S.st){ for(const b of s.bld){ if(b.st==='build' && b.t1<=S.t) E.complete(s,b); else if(b.st==='move' && b.t1<=S.t){ b.st='done'; } } }
+  for(const s of S.st){ E.edgeFollow(s); for(const b of s.bld){ if(b.st==='build' && b.t1<=S.t) E.complete(s,b); else if(b.st==='move' && b.t1<=S.t){ b.st='done'; } else if(b.st==='up' && b.t1<=S.t){ b.st='done'; s.pts+=Math.round(HAYN[b.n].pts*.5); if(Math.random()<.4||!s.ai) E.news('حي '+ar(s.hay)+' طوّر '+E.bn(b.n),s.city); } } }
   for(const c of S.cities) for(const b of c.bld){ if(b.st==='build'&&b.t1<=S.t){ b.st='done'; E.news('اكتمل '+E.bn(b.n)+' في مدينة '+c.name,c.id);
       const st=E.cityStage(c); if(st>(c.stage||0)){ c.stage=st; if(st>1) E.news('مدينة '+c.name+' صارت «'+CITY_STAGES[st]+'»',c.id); } } }
   for(const c of S.cities) if(c.vote && c.vote.close<=S.t) closeElection(c);

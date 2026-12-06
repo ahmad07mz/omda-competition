@@ -378,24 +378,31 @@ function pond(cx,cz,rx,rz){ const g=new T.Group(); const sand=new T.Mesh(new T.C
 function strip(pts,w,y){ const P=[],U=[],I=[]; let len=0; pts.forEach((p,i)=>{ const q=pts[Math.min(i+1,pts.length-1)], o=pts[Math.max(i-1,0)]; let dx=q[0]-o[0], dz=q[1]-o[1]; const d=Math.hypot(dx,dz)||1; const nx=-dz/d, nz=dx/d;
     if(i) len+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]); const wi=Array.isArray(w)?w[i]:w, w0=Array.isArray(w)?w[0]:w; P.push(p[0]+nx*wi/2,y,p[1]+nz*wi/2, p[0]-nx*wi/2,y,p[1]-nz*wi/2); U.push(0,len/w0,1,len/w0); if(i) { const a=i*2-2; I.push(a,a+2,a+1, a+1,a+2,a+3); } });
   const g=new T.BufferGeometry(); g.setAttribute('position',new T.Float32BufferAttribute(P,3)); g.setAttribute('uv',new T.Float32BufferAttribute(U,2)); g.setIndex(I); g.computeVertexNormals(); return g; }
-function river(xb,z0,z1,w,amp,seed,bridgeZ){ const g=new T.Group(); const pts=[]; const fx=z=>xb+amp*Math.sin(z*.22+seed)+amp*.45*Math.sin(z*.09+seed*2);
+// النهر بثلاث حالات: ٠ مجرى جاف مهجور، ١ بعد «بئر ماء» تتجمع بركة فيها بط، ٢ بعد «شبكة مياه» أو «محطة تحلية المياه» يجري النهر وفيه بط ووز
+function goose(){ const w=mat('#FFFFFF'), o=mat('#F28C28'); const g=G(Sph(.12,w,0,.08,0,1.4,.8,1), Cyl(.025,.03,.18,w,.12,.1,0,6), Sph(.05,w,.14,.3,0), Cone(.022,.07,o,.2,.27,0,6)); g.children[1].rotation.z=-.35; g.children[3].rotation.z=-Math.PI/2; return g; }
+function river(xb,z0,z1,w,amp,seed,bridgeZ,wet=2){ const g=new T.Group(); const pts=[]; const fx=z=>xb+amp*Math.sin(z*.22+seed)+amp*.45*Math.sin(z*.09+seed*2);
   for(let z=z0;z<=z1;z+=.4) pts.push([fx(z),z]);
-  const bank=new T.Mesh(strip(pts,w+.9,.006),mtex('sand',TX.sand())); bank.receiveShadow=true; g.add(bank);
-  const wt=M('riverTex',()=>{ const t=TX.water().clone(); t.needsUpdate=true; t.repeat.set(1,1); return t; });
-  const wm=M('riverMat',()=>lin(new T.MeshToonMaterial({map:wt,gradientMap:TOON,color:'#BFE8FF'})));
-  const water=new T.Mesh(strip(pts,w,.03),wm); water.receiveShadow=true; g.add(water);
-  // قصب وحجارة على الضفتين
-  const rg=new T.Group();
-  const rr=E.rng(seed*7+1); pts.forEach((p,i)=>{ if(i%3) return; const side=rr()<.5?-1:1, off=(w/2+.25+rr()*.2)*side; if(rr()<.55){ for(let k=0;k<3;k++) rg.add(Cyl(.015,.02,.3+rr()*.2,mat('#5E9E33'),p[0]+off+(k-1)*.06,0,p[1]+rr()*.2,5)); } else { const rk=rock(1+rr()); rk.position.set(p[0]+off,0,p[1]); rg.add(rk); } });
-  for(let i=0;i<pts.length;i+=9){ const p=pts[i]; const lp=new T.Mesh(new T.CircleGeometry(.14,10),mat('#4FA83A')); lp.rotation.x=-Math.PI/2; lp.position.set(p[0]+(rr()-.5)*w*.6,.035,p[1]); rg.add(lp); }
+  const bank=new T.Mesh(strip(pts,w+.9,.006),wet?mtex('sand',TX.sand()):mat('#C9B26A')); bank.receiveShadow=true; g.add(bank);
+  const rg=new T.Group(); const rr=E.rng(seed*7+1);
+  if(wet>=2){ const wt=M('riverTex',()=>{ const t=TX.water().clone(); t.needsUpdate=true; t.repeat.set(1,1); return t; });
+    const wm=M('riverMat',()=>lin(new T.MeshToonMaterial({map:wt,gradientMap:TOON,color:'#BFE8FF'})));
+    const water=new T.Mesh(strip(pts,w,.03),wm); water.receiveShadow=true; g.add(water);
+    const birds=[0,1,2,3,4].map(i=>{ let d; if(i<3){ d=G(Sph(.09,mat('#FFFFFF'),0,.06,0,1.3,.8,1),Sph(.055,mat(i===1?'#2F8F4A':'#FFFFFF'),.1,.15,0),Cone(.025,.06,mat('#F28C28'),.17,.12,0,6)); d.children[2].rotation.z=-Math.PI/2; } else d=goose(); g.add(d); return d; });
+    g.userData.anim=t=>{ wt.offset.y=-t/9000; birds.forEach((d,i)=>{ const z=z0+((t/(16000+i*2500)+i*.23)%1)*(z1-z0); const x=fx(z)+[-.2,.25,0,-.3,.3][i]; d.position.set(x,.04+Math.sin(t/600+i)*.008,z); d.rotation.y=-Math.PI/2; }); };
+  } else { // مجرى جاف: طين متشقق وحصى وقصب يابس
+    const bed=new T.Mesh(strip(pts,w,.02),mtex('dryBed',canvasTex('dryBed',128,128,(x,W,H)=>{ x.fillStyle='#A9875A'; x.fillRect(0,0,W,H); for(let i=0;i<60;i++){ x.fillStyle=i%2?'#9A7A4F':'#B8966A'; x.fillRect(Math.random()*W,Math.random()*H,6,4); } x.strokeStyle='#6E5434'; x.lineWidth=2.5; for(let i=0;i<26;i++){ x.beginPath(); let px=Math.random()*W, py=Math.random()*H; x.moveTo(px,py); for(let k=0;k<3;k++){ px+=(Math.random()-.5)*40; py+=(Math.random()-.5)*40; x.lineTo(px,py); } x.stroke(); } }))); bed.receiveShadow=true; g.add(bed);
+    const pz=pts[Math.floor(pts.length*.6)][1]; pts.forEach((p,i)=>{ if(i%4) return; if(wet===1&&Math.abs(p[1]-pz)<3.6) return; const rk=rock(1.5+rr()*2); rk.position.set(p[0]+(rr()-.5)*w*.8,0,p[1]); rg.add(rk); if(i%12===0){ const lg=Cyl(.05,.06,.7,mtex('wood',TX.wood()),0,0,0,6); lg.rotation.z=Math.PI/2; lg.rotation.y=rr()*3; lg.position.set(p[0]+(rr()-.5)*w*.5,.05,p[1]); rg.add(lg); } });
+    if(wet===1){ const k=Math.floor(pts.length*.6), p=pts[k]; const pd=pond(p[0],p[1],w*.85,3.2); g.add(pd);
+      const bd=[0,1,2].map(i=>{ const d=i<2?G(Sph(.09,mat('#FFFFFF'),0,.06,0,1.3,.8,1),Sph(.055,mat(i?'#2F8F4A':'#FFFFFF'),.1,.15,0),Cone(.025,.06,mat('#F28C28'),.17,.12,0,6)):goose(); if(i<2) d.children[2].rotation.z=-Math.PI/2; g.add(d); return d; });
+      g.userData.anim=t=>bd.forEach((d,i)=>{ const a=t/(9000+i*2000)+i*2.1; d.position.set(p[0]+Math.cos(a)*w*.5,.03,p[1]+Math.sin(a)*2.2); d.rotation.y=-a; }); }
+  }
+  // قصب وحجارة على الضفتين (أخضر إذا فيه ماء، يابس إذا جاف)
+  const reed=mat(wet>=1?'#5E9E33':'#B59A62'); pts.forEach((p,i)=>{ if(i%3) return; const side=rr()<.5?-1:1, off=(w/2+.25+rr()*.2)*side; if(rr()<.55){ for(let k=0;k<3;k++) rg.add(Cyl(.015,.02,.3+rr()*.2,reed,p[0]+off+(k-1)*.06,0,p[1]+rr()*.2,5)); } else { const rk=rock(1+rr()); rk.position.set(p[0]+off,0,p[1]); rg.add(rk); } });
+  if(wet>=2) for(let i=0;i<pts.length;i+=9){ const p=pts[i]; const lp=new T.Mesh(new T.CircleGeometry(.14,10),mat('#4FA83A')); lp.rotation.x=-Math.PI/2; lp.position.set(p[0]+(rr()-.5)*w*.6,.035,p[1]); rg.add(lp); }
   g.add(mergeStatic(rg));
   SUR.push(...pts.map(p=>[p[0]-w/2-.7,p[0]+w/2+.7,p[1]-.3,p[1]+.3]));
-  // جسر خشبي
   if(bridgeZ!=null){ const bx=fx(bridgeZ); const br=new T.Group(); const L=w+1.1; br.add(Box(L,.06,.7,mtex('wood',TX.wood()),0,.12,0)); for(const zz of [-.33,.33]){ br.add(Box(L,.04,.04,mtex('wood',TX.wood()),0,.38,zz)); for(let q=0;q<5;q++) br.add(Box(.05,.3,.05,mtex('wood',TX.wood()),-L/2+q*L/4,.1,zz)); }
     br.position.set(bx,0,bridgeZ); g.add(br); }
-  // بطّتان تسبحان مع التيار
-  const ducks=[0,1].map(i=>{ const d=G(Sph(.09,mat('#FFFFFF'),0,.06,0,1.3,.8,1),Sph(.055,mat(i?'#2F8F4A':'#FFFFFF'),.1,.15,0),Cone(.025,.06,mat('#F28C28'),.17,.12,0,6)); d.children[2].rotation.z=-Math.PI/2; g.add(d); return d; });
-  g.userData.anim=t=>{ wt.offset.y=-t/9000; ducks.forEach((d,i)=>{ const z=z0+((t/(5200+i*900)+i*.4)%1)*(z1-z0); const x=fx(z)+(i?.25:-.2); d.position.set(x,.04+Math.sin(t/400+i)*.01,z); d.rotation.y=-Math.PI/2; }); };
   return g; }
 // غابة كثيفة: أشجار متفاوتة على أرض أغمق
 function forest(x0,z0,x1,z1,n,ks,seed){ const r=E.rng(seed*13+3); const fg=new T.Group(); LOD=.45;
@@ -404,10 +411,17 @@ function forest(x0,z0,x1,z1,n,ks,seed){ const r=E.rng(seed*13+3); const fg=new T
   for(let i=0;i<n;i++){ const x=x0+r()*(x1-x0), z=z0+r()*(z1-z0), kd=r(); let o; if(kd<.18) o=palm(1.2*ks); else if(kd<.86) o=tree((1.3+r()*1.1)*ks,cols[i%5],kd<.25); else o=bush(1.6*ks); o.position.set(x,0,z); o.rotation.y=r()*6; fg.add(o); }
   for(let i=0;i<n/5;i++){ const m=mushroom(); m.scale.setScalar(1.5*ks); m.position.set(x0+r()*(x1-x0),0,z0+r()*(z1-z0)); fg.add(m); }
   LOD=1; const mg=mergeStatic(fg); mg.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); const g=new T.Group(); g.add(mg); SUR.push([x0-.5,x1+.5,z0-.5,z1+.5]); return g; }
-function farmSurround(r,a,b,seed,k=1){ SUR=[]; const g=new T.Group(); const L=b-a;
-  const rx=a-3.4*k; g.add(river(rx,a-16*k,b+16*k,1.6*k,.8*k,seed%7+1,a+L*.5));
-  // ممر ترابي من الطريق المحيط إلى الجسر
-  { const pth=Box(Math.abs(rx-a)+.2,.012,.5*k,mtex('path',TX.path()),(rx+a)/2,0,a+L*.5); pth.castShadow=false; g.add(pth); }
+// حدود «أطراف الحي»: سياج خشبي منخفض عند الطرف الخارجي للشريط الزراعي
+function edgeBand(GG){ const g=new T.Group(); const a=-6, b=GG+6, wm=mtex('wood',TX.wood()); const L=b-a;
+  for(const [x,z,ry] of [[a+L/2,a,0],[a+L/2,b,0],[a,a+L/2,Math.PI/2],[b,a+L/2,Math.PI/2]]){ const f=new T.Group(); for(let i=0;i<=L;i+=1) f.add(Box(.05,.28,.05,wm,-L/2+i,0,0)); f.add(Box(L,.035,.03,wm,0,.2,0),Box(L,.035,.03,wm,0,.1,0)); f.position.set(x,0,z); f.rotation.y=ry; g.add(f); }
+  const out=new T.Group(); out.add(mergeStatic(g)); const sg=signSprite('🌾 أطراف الحي — للمزارع والحظائر','#2F6B57','#F4EDE3',.16); sg.position.set(GG/2,.55,b+.1); out.add(sg);
+  return out; }
+function farmSurround(r,a,b,seed,k=1,wet=2,s=null){ SUR=[]; const g=new T.Group(); const L=b-a;
+  const rx=a-3.4*k; g.add(river(rx,a-16*k,b+16*k,1.6*k,.8*k,seed%7+1,a+L*.5,wet));
+  // ممر ترابي من الطريق المحيط إلى الجسر (لا يمر تحت مزارع الأطراف)
+  { const z=a+L*.5, x1=s?-1.3:a, occ=s?E.occupied(s):{}; for(let x=rx+1;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(z)]) continue; const pth=Box(.52,.012,.5*k,mtex('path',TX.path()),x+.25,0,z); pth.castShadow=false; g.add(pth); }
+    // قناة الماء من النهر إلى الحي بعد «شبكة مياه»
+    if(wet>=2&&s){ const cz=z+.55; for(let x=rx+.6;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(cz)]) continue; g.add(Box(.52,.03,.22,mtex('water',TX.water(),{color:'#BFE8FF'}),x+.25,0,cz),Box(.52,.05,.04,mat('#B9B2A6'),x+.25,0,cz-.13),Box(.52,.05,.04,mat('#B9B2A6'),x+.25,0,cz+.13)); } } }
   g.add(forest(a-1*k,a-11*k,b+1*k,a-3.2*k,Math.round(110*k*.9),k,seed));
   g.add(forest(rx-12*k,a-6*k,rx-2.2*k,b+8*k,Math.round(80*k*.9),k,seed+5));
   const fg=new T.Group();
@@ -499,7 +513,7 @@ function buildHay(s,own){
     if(police){ gp.add(Box(.22,.3,.22,mat('#F4F6F8'),.72,0,-.15),Box(.26,.04,.26,mat('#2E5A7A'),.72,.3,-.15)); const arm=new T.Group(); arm.position.set(-.45,.22,0); arm.add(Box(.9,.03,.03,mat('#E8463A'),.45,0,0)); gp.add(arm); const gd=person({col:'#2E5A7A',shemagh:'#2E5A7A'}); gd.position.set(.72,0,.12); gp.add(gd); gt.arm=arm; }
     gp.position.set(gt.x,0,gt.y); gp.rotation.y=gt.rot; g.add(gp); world_gates.push(gt); });
   // ديكور خارج السياج
-  const r=E.rng(s.id*13+7); const ctxG=null; /* محيط الحي: الريف الطبيعي (نهر وغابات وحقول) كما كان؛ المدينة وأحياؤها في تبويب المدينة */ if(ctxG){ g.add(ctxG); SUR=[]; g.add(marginFarm(s,false)); } else g.add(farmSurround(r,-1.6,GG+1.6,s.id)); LOD=.45; const dg=new T.Group(); const X0=ctxG?-2.5:-13, X1=ctxG?GG+2.5:GG+13; for(let q=0;q<(ctxG?70:190);q++){ const x=X0+r()*(X1-X0), z=X0+r()*(X1-X0), kd=r(); if(onSurround(x,z)) continue; if(x>rr-.3&&x<rr+RL+.3&&z>rr-.3&&z<rr+RL+.3) continue; if(x>rr&&z>rr&&x<GG+.2&&z<GG+.2) continue;
+  const r=E.rng(s.id*13+7); const ctxG=null; /* محيط الحي: الريف الطبيعي (نهر وغابات وحقول) كما كان؛ المدينة وأحياؤها في تبويب المدينة */ if(ctxG){ g.add(ctxG); SUR=[]; g.add(marginFarm(s,false)); } else { const cy=E.city(s.city), cdone=n=>cy&&cy.bld.some(b=>b.n===n&&b.st==='done'); const wet=(has('شبكة مياه')||cdone('محطة تحلية المياه'))?2:has('بئر ماء')?1:0; g.add(farmSurround(r,-6.6,GG+6.6,s.id,1,wet,s)); g.add(edgeBand(GG)); } LOD=.45; const dg=new T.Group(); const X0=ctxG?-2.5:-18, X1=ctxG?GG+2.5:GG+18; for(let q=0;q<(ctxG?70:240);q++){ const x=X0+r()*(X1-X0), z=X0+r()*(X1-X0), kd=r(); if(onSurround(x,z)) continue; if(x>-6.6&&z>-6.6&&x<GG+6.6&&z<GG+6.6) continue; if(x>rr-.3&&x<rr+RL+.3&&z>rr-.3&&z<rr+RL+.3) continue; if(x>rr&&z>rr&&x<GG+.2&&z<GG+.2) continue;
     let o; if(kd<.25) o=tree(.9+kd,undefined,has('شجر')&&kd<.12); else if(kd<.4) o=palm(1); else if(kd<.6) o=flowers(q); else if(kd<.72) o=bush(); else if(kd<.8) o=mushroom(); else if(kd<.88) o=hayBale(); else o=AF(['med/rock_single_A','med/rock_single_B','med/rock_single_C','med/rock_single_D'][q%4],.3+kd*.2,0,0)||rock(1); o.position.set(x,0,z); o.rotation.y=r()*6; dg.add(o); }
   LOD=1; g.add(mergeStatic(dg));
   if(has('شجر')) for(let i=.6;i<RL;i+=1.5){ const a=tree(.9,'#4FA83A',true); a.position.set(rr+i,0,rr-.25); g.add(a); const b=tree(.9,'#5DB040'); b.position.set(rr-.25,0,rr+i); g.add(b); }
@@ -510,13 +524,13 @@ function buildHay(s,own){
   if(has('شبكة مياه')) for(const [x,z] of [[-.55,Gs*.3],[Gs*.7,-.55],[Gs*.3,Gs+.55]]){ const h=AF('city/firehydrant',.12,x,z,0,0,.25); g.add(h||G(Cyl(.05,.06,.22,mat('#E8463A',{roughness:.4}),x,0,z,10))); }
   if(has('لوحة اسم الحي')){ const sb=signBoard('حي '+(s.hayName||E.ar(s.hay)),'#2F8F4A',.9); sb.position.set(Gs*.5,.7,Gs+.75); g.add(sb); g.add(Cyl(.03,.03,.7,mtex('wood',TX.wood()),Gs*.5-.4,0,Gs+.75,8),Cyl(.03,.03,.7,mtex('wood',TX.wood()),Gs*.5+.4,0,Gs+.75,8)); }
   // كوخ البنّائين
-  [['med/tent',.5,Gs+.5,-1.5],['med/resource_lumber',.45,Gs+2.1,-1.7],['med/resource_stone',.35,Gs+2.0,-2.4],['med/wheelbarrow',.25,Gs+.5,-2.5]].forEach(([f,w,x,z])=>{ const p=AF(f,w,x,z,0,.5); if(p) g.add(p); });
-  const hut=houseUnit(.9,.7,.45,'#E9B97E','#F28C28'); hut.position.set(Gs+1.2,0,-2.1); hut.userData.pick={kind:'hut'}; g.add(hut); const hs=signSprite('كوخ البنّائين','#9B5B2E','#FFF6E2',.2); hs.position.set(Gs+1.2,1.05,-2.1); g.add(hs);
+  [['med/tent',.5,Gs+7.5,-1.5],['med/resource_lumber',.45,Gs+9.1,-1.7],['med/resource_stone',.35,Gs+9.0,-2.4],['med/wheelbarrow',.25,Gs+7.5,-2.5]].forEach(([f,w,x,z])=>{ const p=AF(f,w,x,z,0,.5); if(p) g.add(p); });
+  const hut=houseUnit(.9,.7,.45,'#E9B97E','#F28C28'); hut.position.set(Gs+8.2,0,-2.1); hut.userData.pick={kind:'hut'}; g.add(hut); const hs=signSprite('كوخ البنّائين','#9B5B2E','#FFF6E2',.2); hs.position.set(Gs+8.2,1.05,-2.1); g.add(hs);
   // الزرع الموزّع
   decoOf(s).forEach((d,i)=>{ const o=plantObj(d.k,i); o.position.set(d.x,0,d.y); o.rotation.y=i*1.7; o.userData.sway=i; g.add(o); });
   // المباني
   for(const b of s.bld){ if(!b.sz) continue; if(ghost&&ghost.move===b) continue; const def=E.HAYN[b.n]; let m;
-    if(b.st==='build'){ m=construction(b.sz,b.sz>=2&&def.h>=12); const bar=dynSprite(240,92,.32); bar.position.set(b.sz/2,1.0+b.sz*.35,b.sz/2); m.add(bar); m.userData.bar=bar; }
+    if(b.st==='build'||b.st==='up'){ m=construction(b.sz,b.sz>=2&&def.h>=12); const bar=dynSprite(240,92,.32); bar.position.set(b.sz/2,1.0+b.sz*.35,b.sz/2); m.add(bar); m.userData.bar=bar; }
     else { m=model(b.n,b.sz,{}); if(b.st==='done'&&E.needsRoad(b.n)){ const py=productionYard(s,b); if(py){ m.add(py); if(!m.userData.crop) m.userData.crop=py.userData.crop; else { const c0=m.userData.crop; m.userData.crop=(t,r)=>{ c0(t,r); py.userData.crop(t,r); }; } } } if(b.st==='move'){ m.traverse(o=>{ if(o.material&&!Array.isArray(o.material)){ o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=.5; } }); const bar=dynSprite(240,92,.32); bar.position.set(b.sz/2,1.2,b.sz/2); m.add(bar); m.userData.bar=bar; } }
     m.position.set(b.x,0,b.y); m.userData.bld=b; g.add(m); picks.push(m);
     if(own&&b.st==='done'&&E.incOf(s,b)>0){ const bub=dynSprite(160,150,.5); bub.position.set(b.x+b.sz/2,1.15+b.sz*.25,b.y+b.sz/2); bub.userData.bub=b; bub.visible=false; g.add(bub); bubbles.push(bub); }
@@ -802,7 +816,7 @@ function frame(ts){ const dt=Math.min(100,ts-(lastT||ts)); lastT=ts; anim=ts;
     const night=setSky(); world.traverse(o=>{ if(o.userData.tower) o.userData.tower.emissiveIntensity=night?.7:0; });
     const S=E.get();
     if(sceneSpec.type==='hay'){ const s=E.st(sceneSpec.sid); stepAgents(dt,ts,s);
-      for(const m of picks){ const b=m.userData.bld; if(!b) continue; if(m.userData.bar&&(b.st==='build'||b.st==='move')){ const p=Math.min(1,(E.now()-b.t0)/(b.t1-b.t0)); if(m.userData.prog) m.userData.prog(ts,p); if(!m.userData.lastP||Math.abs(m.userData.lastP-p)>.005||ts-(m.userData.lt||0)>1000){ m.userData.lastP=p; m.userData.lt=ts; drawProgress(m.userData.bar,p,E.dur(b.t1-E.now()),b.st==='move'?'#4BA7E0':'#7CC24A'); } }
+      for(const m of picks){ const b=m.userData.bld; if(!b) continue; if(m.userData.bar&&(b.st==='build'||b.st==='move'||b.st==='up')){ const p=Math.min(1,(E.now()-b.t0)/(b.t1-b.t0)); if(m.userData.prog) m.userData.prog(ts,p); if(!m.userData.lastP||Math.abs(m.userData.lastP-p)>.005||ts-(m.userData.lt||0)>1000){ m.userData.lastP=p; m.userData.lt=ts; drawProgress(m.userData.bar,p,E.dur(b.t1-E.now()),b.st==='move'?'#4BA7E0':'#7CC24A'); } }
         else if(m.userData.prog) m.userData.prog(ts,1);
         if(m.userData.crop) m.userData.crop(ts,E.ripe(s,b)); }
       for(const bb of bubbles){ const b=bb.userData.bub; const r=E.ready(s,b); bb.visible=r; if(r){ const amt=E.incOf(s,b); const lab=E.ar(amt%1?amt.toFixed(1):amt); if(bb.userData.lab!==lab){ bb.userData.lab=lab; drawBubble(bb,PRODUCT[b.n]||'💰',lab); } bb.position.y=1.15+b.sz*.25+Math.sin(ts/300+b.uid)*.06; } } }
