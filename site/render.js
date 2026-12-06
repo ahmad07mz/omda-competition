@@ -568,9 +568,9 @@ function hoodMini(s,size,padC=1.1,detail=false){ LOD=detail?1:.35; const g=new T
   const lawn=Box(Gs,.06,Gs,mtex('lawnA',TX.lawn(),{color:'#8CC65E'}),Gs/2,0,Gs/2); lawn.castShadow=false; inner.add(lawn);
   const stM=paved?mtex('asphalt',TX.asphalt()):mtex('path',TX.path()); E.streetLines(Gs).forEach(Ln=>{ inner.add(Box(.96,.08,Gs,stM,Ln+.5,0,Gs/2),Box(Gs,.08,.96,stM,Gs/2,0,Ln+.5)); });
   const fc=E.has(s,'سور الحي')?mat('#FFFFFF'):mat('#FFF6E2'); for(const [x,z,w,d] of [[Gs/2,-.1,Gs+.2,.06],[Gs/2,Gs+.1,Gs+.2,.06],[-.1,Gs/2,.06,Gs+.2],[Gs+.1,Gs/2,.06,Gs+.2]]) inner.add(Box(w,.25,d,fc,x,0,z));
-  for(const b of s.bld){ if(!b.sz||b.x<0) continue; const m=detail&&b.st!=='build'?model(b.n,b.sz,{}):miniProxy(b); m.position.set(b.x,.06,b.y); inner.add(m); }
-  decoOf(s).forEach((d,i)=>{ if(i%2) return; const o=plantObj(d.k,i); o.position.set(d.x,.06,d.y); inner.add(o); });
-  if(pad>1.5) inner.add(marginFarm(s,true));
+  for(const b of s.bld){ if(!b.sz) continue; const outside=b.x<0||b.y<0||b.x+b.sz>Gs||b.y+b.sz>Gs; if(outside&&(!detail||b.x<-o0||b.y<-o0||b.x+b.sz>Gs+o0||b.y+b.sz>Gs+o0)) continue; const m=detail?((b.st==='build'||b.st==='up')?construction(b.sz,false):model(b.n,b.sz,{})):miniProxy(b); m.position.set(b.x,.06,b.y); inner.add(m); }
+  decoOf(s).forEach((d,i)=>{ if(i%2&&!detail) return; const o=plantObj(d.k,i); o.position.set(d.x,.06,d.y); inner.add(o); });
+  if(pad>1.5) inner.add(marginFarm(s,!detail));
   if(!s.bld.some(b=>b.sz)){ const rk=rock(4); rk.position.set(Gs/2,.06,Gs/2); inner.add(rk); }
   // المصغّر لا يلقي ظلالاً (أخف على الأجهزة)
   LOD=1; const merged=mergeStatic(g); merged.traverse(o=>{ if(o.isMesh) o.castShadow=false; }); return merged; }
@@ -701,7 +701,7 @@ function buildCity(c,ctx){ const g=new T.Group(); const has=n=>c.bld.some(b=>b.n
   if(has('كورنيش البحر')&&!ctx){ const wm=mtex('water',TX.water(),{roughness:.15,metalness:.1}); const sea=new T.Mesh(new T.CircleGeometry(9,32),wm); sea.rotation.x=-Math.PI/2; sea.position.set(ext[2]+8,.02,ext[3]+8); g.add(sea); g.userData.sea=wm; }
   // الأحياء: مصغّرات حقيقية في مواقعها، تظهر كلما انضم حي جديد
   hoods.forEach((s,i)=>{ const ct=lay.centers[i]; if(!ct) return; if(ctx&&s===ctx.s) return; const [cx,cz]=ct; const L=E.lvlOf(s); const pg=new T.Group(); pg.position.set(cx-E.HS/2,0,cz-E.HS/2);
-    pg.add(hoodMini(s,E.HS,2.6,!!ctx&&near(cx,cz,6.5)));
+    const mini=hoodMini(s,E.HS,2.6,!!ctx&&near(cx,cz,6.5)); pg.add(mini); pg.userData.mini=mini; pg.userData.ctr=[cx,cz];
     const lab=signSprite((c.amin===s.id?'🔑 ':'')+'حي '+(s.hayName||E.ar(s.hay)),c.woty===s.id?'#F28C28':(s.id===E.get().me?'#2F8F4A':'#9B5B2E'),'#FFF6E2',ctx?.6:1.05); lab.position.set(E.HS/2,1.9+L*.12,E.HS/2); pg.add(lab);
     if(!ctx&&s.bld.some(b=>b.st==='build')){ const hm=signSprite('🔨 يبني','#C47E4A','#FFF6E2',.5); hm.position.set(E.HS/2,2.6+L*.12,E.HS/2); pg.add(hm); }
     pg.userData.pick={kind:'plot',s}; g.add(pg); picks.push(pg); });
@@ -792,7 +792,19 @@ function stepAgents(dt,t,s){ const Gs=E.grid(s); const h=E.hourOf(E.now()); cons
 
 // ---------- البناء والتحديث ----------
 const smokes=[];
-function rebuild(){
+// التكبير على حي في المدينة يُظهره كاملاً في مكانه (مبانيه الحقيقية وزرعه وناسه) بدل المصغّر، دون الانتقال إليه
+let focus={id:null};
+function hoodDetail(s){ const g=new T.Group(); g.add(hoodMini(s,E.HS,2.6,true)); const Gs=E.grid(s), L=GMAX+5.2, k=E.HS/L, o0=2.6+(GMAX-Gs)/2;
+  const ppl=new T.Group(); ppl.scale.setScalar(k); ppl.position.set(o0*k,0,o0*k); g.add(ppl); const r=E.rng(s.id*7+3); const lines=E.streetLines(Gs); const anims=[];
+  const n=Math.min(10,3+Math.round(E.lvlOf(s)*1.5)); const cols=['#2E6FB0','#E8463A','#F2C94C','#FFFFFF','#2F8F4A','#9B5B2E'];
+  for(let i=0;i<n;i++){ const p=person({col:cols[i%6],kid:r()<.25}); ppl.add(p); const ln=lines.length?lines[i%lines.length]+.5:-.6, horiz=i%2===0, side=(r()<.5?-.4:.4), sp=.00006+r()*.00003, ph=r();
+    anims.push(t=>{ const u=((t*sp+ph)%2), v=(u<1?u:2-u)*(Gs+1.4)-.7; const dir=u<1?1:-1; if(horiz) p.position.set(v,.06,ln+side); else p.position.set(ln+side,.06,v); p.rotation.y=horiz?(dir>0?Math.PI/2:-Math.PI/2):(dir>0?0:Math.PI); const lg=p.userData.legs; if(lg) lg.forEach((l,j)=>l.rotation.x=Math.sin(t/140+j*Math.PI)*.5); }); }
+  g.traverse(o=>{ if(o.userData.anim) anims.push(o.userData.anim); }); g.userData.anims=anims; return g; }
+function cityFocus(){ let best=null; if(dist<22*FK){ let bd=1e9; for(const pg of picks){ const pk=pg.userData.pick; if(!pk||pk.kind!=='plot'||!pg.userData.ctr) continue; const d=Math.hypot(pg.userData.ctr[0]-target.x,pg.userData.ctr[1]-target.z); if(d<bd){ bd=d; best=pg; } } if(bd>E.HS*1.3) best=null; }
+  if(best===focus.pg) return; if(focus.pg){ focus.pg.remove(focus.g); focus.pg.userData.mini.visible=true; focus.g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
+  focus={id:null}; if(!best) return; const g=hoodDetail(best.userData.pick.s); best.add(g); best.userData.mini.visible=false; focus={id:best.userData.pick.s.id,pg:best,g}; }
+R.focusId=()=>focus.id;
+function rebuild(){ focus={id:null};
   if(world){ scene.remove(world); world.traverse(o=>{ if(o.geometry&&!o.isInstancedMeshShared) o.geometry.dispose(); }); }
   picks=[]; bubbles=[]; updaters=[]; agents=[]; needSprites=[];
   const S=E.get(); let g;
@@ -825,6 +837,7 @@ function frame(ts){ const dt=Math.min(100,ts-(lastT||ts)); lastT=ts; anim=ts;
       if(world.userData.zz) world.userData.zz.forEach((z,i)=>{ const k=(ts/3000+i/6)%1; z.position.y=2+k*4; z.material.opacity=1-k; }); }
     if(ts-(R._nt||0)>1000){ R._nt=ts; needSprites.forEach(sp=>{ const d=E.CITYN[sp.userData.need.n]; if(d) drawNeed(sp,sp.userData.need.c,d); }); }
     if(sceneSpec.type==='hay') world.traverse(m=>{ const b=m.userData.cbld; if(b&&m.userData.bar&&b.st==='build'&&ts-(m.userData.lt||0)>1000){ m.userData.lt=ts; const p=Math.min(1,(E.now()-b.t0)/(b.t1-b.t0)); m.userData.prog&&m.userData.prog(ts,p); drawProgress(m.userData.bar,p,E.bn(b.n)+' · '+E.dur(b.t1-E.now()),'#7CC24A'); } });
+    if(sceneSpec.type==='city'){ cityFocus(); if(focus.g) for(const u of focus.g.userData.anims) u(ts,dt); }
     for(const u of updaters) u(ts,dt);
     world.traverse(o=>{ if(o.userData.lamp) o.children[1].material=LAMP; });
     if(backdrop){ backdrop.userData.clouds.children.forEach(c=>{ c.userData.a+=c.userData.v*dt/1000; c.position.x=Math.cos(c.userData.a)*c.userData.r; c.position.z=Math.sin(c.userData.a)*c.userData.r; }); }
@@ -868,13 +881,13 @@ let fitDist=0, edgeCool=0, fly=null;
 R.flyTo=(x,z,d,ms=900)=>{ fly={x0:target.x,z0:target.z,d0:dist,x1:x,z1:z,d1:d,t0:performance.now(),ms}; };
 function stepFly(){ if(!fly) return; const k=Math.min(1,(performance.now()-fly.t0)/fly.ms), e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2; target.x=fly.x0+(fly.x1-fly.x0)*e; target.z=fly.z0+(fly.z1-fly.z0)*e; dist=fly.d0+(fly.d1-fly.d0)*e; if(k>=1) fly=null; }
 function edge(kind,arg){ const now=performance.now(); if(now<edgeCool||fly) return false; edgeCool=now+1400; R.onEdge&&R.onEdge(kind,arg); return true; }
+R.flyHood=s=>{ const [x,z]=R.hoodCell(s); R.flyTo(x,z,11*FK,800); };
 R.hoodCell=(s)=>{ const c=E.city(s.city), i=E.cityHoods(c).indexOf(s), p=E.cityLayout(c).centers[i]; return p?[p[0],p[1]]:[0,0]; };
 // دخول المدينة من الحي: الكاميرا تبدأ فوق الحي ثم تبتعد لتظهر المدينة كاملة
 R.introCity=s=>{ R.fit(); const [x,z]=R.hoodCell(s), tx=target.x, tz=target.z, td=dist; target.set(x,0,z); dist=9*FK; R.flyTo(tx,tz,td,1100); };
 // دخول الحي من المدينة: تبدأ بعيدة ثم تقترب
 R.introHay=()=>{ R.fit(); const tx=target.x,tz=target.z,td=dist; dist=td*2.4; R.flyTo(tx,tz,td,900); };
 R.zoom=(f,sx,sy)=>{ if(fly) return; const nd=dist/f;
-  if(sceneSpec.type==='city'&&f>1&&nd<16*FK){ const h=R.hit(sx,sy); if(h.kind==='plot'){ if(edge('in',h.s)) return; } }
   const before=R.inv(sx,sy); dist=Math.max(5*FK,Math.min((sceneSpec.type==='hay'?fitDist*1.9:Math.max(90*FK,fitDist*1.6)),nd)); camUpdate(); const after=R.inv(sx,sy); target.x+=before[0]-after[0]; target.z+=before[1]-after[1]; };
 // صور مصغرة
 let tR=null, tS=null, tC=null; const thumbs={};

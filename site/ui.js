@@ -117,10 +117,14 @@ function tap(x,y){
     if(h.kind==='road'){ const inf=s.bld.filter(b=>!b.sz); U.sheet('شبكات الحي ومرافقه', inf.length?inf.map(b=>'<div class="card" style="margin-bottom:8px"><b>'+esc(E.bn(b.n))+'</b><span class="small">'+(b.st==='build'?'يُبنى — باقي '+E.dur(b.t1-E.now()):'مكتمل ✓')+'</span><span class="small muted">'+esc(E.HAYN[b.n].why)+'</span></div>').join(''):'<p class="muted">لا شبكات بعد. الطرق والأرصفة والإنارات تُبنى حول حيّك كله وتظهر على الطريق المحيط به.</p>'); return; }
   } else { // المدينة
     if(h.kind==='need'){ needSheet(h.c,h.n); return; }
-    if(h.kind==='plot'){ if(h.s.id===me().id){ go('hay'); return; } if(!S().set.showOtherCities&&h.s.city!==me().city) return; visit=h.s.id; tab='hay'; render(); return; }
+    if(h.kind==='plot'){ if(R.focusId()!==h.s.id) return R.flyHood(h.s); return hoodSheet(h.s); }
     if(h.kind==='cbld'){ const d=E.CITYN[h.b.n]; U.sheet(E.bn(h.b.n), '<div class="card"><img src="'+R.thumb(h.b.n,h.b.sz)+'" alt="" style="max-height:120px;align-self:center"><span>'+esc(d.why)+'</span>'+(d.perk?'<span class="tag t-ok">'+esc(d.perk)+'</span>':'')+'<span class="small muted">'+(h.b.st==='build'?'يُبنى — باقي '+E.dur(h.b.t1-E.now()):'مكتمل')+'</span></div>'); }
   }
 }
+// بطاقة حي من المدينة: معلوماته وزر دخوله (التكبير وحده لا يدخل الحي)
+function hoodSheet(hs){ const mine=hs.id===me().id; const done=hs.bld.filter(b=>b.st==='done').length, bld=hs.bld.filter(b=>b.st==='build'||b.st==='up').length;
+  U.sheet('حي '+(hs.hayName||ar(hs.hay)), '<div class="card"><div class="kv"><b>العمدة</b><span>'+esc(hs.name||'')+'</span><b>المستوى</b><span>'+esc(E.LEVELS[E.lvlOf(hs)].n)+'</span><b>المباني</b><span>'+ar(done)+(bld?' — يبني '+ar(bld):'')+'</span><b>النقاط</b><span>'+ar(hs.pts||0)+'</span></div><div class="row"><button class="b-gr" id="hIn">'+(mine?'🏠 ادخل حيّك':'👀 زُر الحي')+'</button></div></div>', x=>{
+    x.querySelector('#hIn').onclick=()=>{ U.close(); if(mine){ go('hay'); return; } if(!S().set.showOtherCities&&hs.city!==me().city) return U.toast('زيارة المدن الأخرى مقفلة'); visit=hs.id; tab='hay'; render(); R.introHay(); }; }); }
 // الضغط على عناصر المدينة من داخل الحي
 function cityTap(h){ if(h.kind==='need') return needSheet(h.c,h.n);
   if(h.kind==='plot'){ if(h.s.id===me().id){ go('hay'); return; } if(!S().set.showOtherCities&&h.s.city!==me().city) return; visit=h.s.id; tab='hay'; render(); R.introHay(); return; }
