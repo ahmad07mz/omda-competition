@@ -51,10 +51,10 @@ function recs(m){
    (isH?'<span class="tag t-off">يوم تحفيظ</span>':isO?'<span class="tag t-off">يوم الطلعة</span>':'<span class="tag t-off">إجازة — لا رصد</span>')+'</div>'+
    ((isH||isO)?'<div class="scroll"><table><thead><tr><th>الحي</th><th>العمدة</th><th>'+(isO?'الطلعة':'الحضور')+'</th>'+(isH?'<th>التسميع</th><th>جزء كامل</th><th>يوم الهمّة</th>':'')+'<th>المصدر</th></tr></thead><tbody>'+st.map(s=>{
      const a=isO?(get(s.id,'out')?'out':get(s.id,'outl')?'outl':''):(get(s.id,'att')?'att':get(s.id,'late')?'late':''); const t=get(s.id,'tas'), j=get(s.id,'juz');
-     const any=S().recs.find(r=>r.sid===s.id&&r.day===recDay); const lock=stt==='sync';
+     const any=S().recs.find(r=>r.sid===s.id&&r.day===recDay); const lock=stt==='sync'; const LK=lock?U.no('رصد هذا اليوم سُحب من نشيط واعتُمد — مُجمّد ولا يتعدّل'):'';
      const opts=isO?[['','غائب'],['out','حاضر'],['outl','متأخر']]:[['','غائب'],['att','حاضر'],['late','متأخر']];
-     return '<tr><td>'+ar(s.hay)+'</td><td>'+esc(s.name)+'</td><td><select data-a="'+s.id+'" '+(lock?'disabled':'')+'>'+opts.map(([v,n])=>'<option value="'+v+'"'+(a===v?' selected':'')+'>'+n+'</option>').join('')+'</select></td>'+
-      (isH?'<td><input type="checkbox" data-t="'+s.id+'" '+(t?'checked':'')+' '+(lock?'disabled':'')+' style="width:22px;height:22px"></td><td><input type="checkbox" data-j="'+s.id+'" '+(j?'checked':'')+' '+(lock?'disabled':'')+' style="width:22px;height:22px"></td><td>'+(s.helps.himma.some(h=>h.day===recDay)?'<span class="tag t-wait">×٣</span>':'')+'</td>':'')+
+     return '<tr><td>'+ar(s.hay)+'</td><td>'+esc(s.name)+'</td><td><select data-a="'+s.id+'"'+LK+'>'+opts.map(([v,n])=>'<option value="'+v+'"'+(a===v?' selected':'')+'>'+n+'</option>').join('')+'</select></td>'+
+      (isH?'<td><input type="checkbox" data-t="'+s.id+'" '+(t?'checked':'')+LK+' style="width:22px;height:22px"></td><td><input type="checkbox" data-j="'+s.id+'" '+(j?'checked':'')+LK+' style="width:22px;height:22px"></td><td>'+(s.helps.himma.some(h=>h.day===recDay)?'<span class="tag t-wait">×٣</span>':'')+'</td>':'')+
       '<td class="small">'+(any?(any.src==='t'?'المعلم':'نشيط'):'—')+(lock&&any?' · +'+ar(S().recs.filter(r=>r.sid===s.id&&r.day===recDay).reduce((x,r)=>x+(r.d||0),0)):'')+'</td></tr>'; }).join('')+'</tbody></table></div>':'<p class="muted">لا رصد في هذا اليوم.</p>')+
    (stt==='open'&&(isH||isO)?'<p class="small muted">اليوم الجاري: ما تعبئه الآن يُعتمد بدل بيانات نشيط لهذا اليوم.</p>':'');
   m.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ recDay=+b.dataset.d; AD.render(); });
