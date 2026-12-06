@@ -27,7 +27,7 @@ const NAV=[['hay','grid','حيّي'],['city','city','المدينة'],['chal','w
 $('#nav').innerHTML=NAV.map(([k,i,n])=>'<button data-tab="'+k+'">'+ic(i)+'<span>'+n+'</span></button>').join('');
 $('#nav').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.tab); };
 let cityNewsUntil=0;
-function go(t){ if(t==='city'&&tab!=='city') cityNewsUntil=Date.now()+9000; tab=t; visit=null; if(t!=='city') aminMode=false; cancelPlace(); U.close(); render(); }
+function go(t){ watchCity=null; if(t==='city'&&tab!=='city') cityNewsUntil=Date.now()+9000; tab=t; visit=null; if(t!=='city') aminMode=false; cancelPlace(); U.close(); render(); }
 U.go=go;
 $('#hudMk').innerHTML=markHTML(); $('#loginMk').innerHTML=markHTML(); $('#coinI').innerHTML=coinSVG;
 
@@ -84,7 +84,7 @@ function render(){
   ['#fBuild','#fHelp','#fMove'].forEach(id=>$(id).style.display=(tab==='hay'&&visit==null)||(tab==='city'&&aminMode)?'flex':'none');
   $('#fHelp').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fMove').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fPlant').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fField').style.display=tab==='hay'&&visit==null?'flex':'none'; if(!(tab==='hay'&&visit==null)&&fieldMode) endField(); if(!(tab==='hay'&&visit==null)&&plantMode) endPlant();
   if(tab==='hay'){ R.setScene({type:'hay',sid:visit??S().me,own:visit==null}); }
-  else if(tab==='city'){ const c=E.city(me().city); R.setScene({type:'city',cid:c.id}); cityOverlay(v,c); }
+  else if(tab==='city'){ const c=E.city(watchCity!=null?watchCity:me().city); R.setScene({type:'city',cid:c.id}); cityOverlay(v,c); }
   else { const d=document.createElement('div'); d.className='view on'; v.appendChild(d); ({chal:chalView,rank:rankView,me:meView})[tab](d); }
   updCollect();
 }
@@ -240,7 +240,7 @@ function helpsSheet(){ const s=me(), h=s.helps, now=E.now();
 }
 
 // ---------- المدينة ----------
-let cityOpen=false;
+let cityOpen=false, watchCity=null; // watchCity: مدينة أخرى يشاهدها العمدة (بدون أزرار الدعم)
 function cityOverlay(v,c){
   const s=me(); const st=E.cityStage(c); const box=document.createElement('div'); box.className='cityTop'; v.appendChild(box);
   if(!c.woke){ const n=E.l3Count(c), need=Math.ceil(E.cityHoods(c).length/2);
@@ -262,9 +262,9 @@ function cityOverlay(v,c){
       card.querySelector('.cX').onclick=()=>{ cityNewsUntil=0; card.remove(); }; setTimeout(()=>{ card.style.opacity='0'; setTimeout(()=>card.remove(),400); },Math.max(0,cityNewsUntil-Date.now())); } }
   const act=document.createElement('div'); act.className='cityTop'; act.style.top='auto'; act.style.bottom='14px'; act.style.justifyContent='center'; act.classList.add('cAct'); v.appendChild(act);
   let ah='';
-  if(c.vote){ const voted=c.vote.voted[s.id]; ah+='<button class="b-cu" id="cVote">'+(voted?'✓ صوّتّ — النتيجة بعد '+E.dur(c.vote.close-E.now()):'🗳️ صوّت لأمين المدينة')+'</button>'; }
-  if(aminMode){ ah+='<button class="b-gr" id="cCol"'+(c.pend?'':' disabled')+'>💰 حصّل دخل المدينة ('+fmt(c.pend)+')</button><button class="b-cu" id="cBuild">🔨 ابنِ للمدينة</button><button class="b-line" id="cMsg">✉️ رسالة لأهل المدينة</button>'; }
-  else ah+='<button class="b-ch" id="cXfer">حوّل لـ'+esc(E.T('fund'))+'</button><button class="b-line" id="cList">مباني المدينة</button><button class="b-line" id="cOther">المدن الأخرى</button>';
+  if(c.vote&&c.id===me().city){ const voted=c.vote.voted[s.id]; ah+='<button class="b-cu" id="cVote">'+(voted?'✓ صوّتّ — النتيجة بعد '+E.dur(c.vote.close-E.now()):'🗳️ صوّت لأمين المدينة')+'</button>'; }
+  if(aminMode&&c.id===me().city){ ah+='<button class="b-gr" id="cCol"'+(c.pend?'':' disabled')+'>💰 حصّل دخل المدينة ('+fmt(c.pend)+')</button><button class="b-cu" id="cBuild">🔨 ابنِ للمدينة</button><button class="b-line" id="cMsg">✉️ رسالة لأهل المدينة</button>'; }
+  else ah+=(c.id===me().city?'<button class="b-ch" id="cXfer">حوّل لـ'+esc(E.T('fund'))+'</button>':'')+'<button class="b-line" id="cList">مباني المدينة</button>'+(c.id===me().city?'<button class="b-line" id="cOther">المدن الأخرى</button>':'<button class="b-gr" id="cBack">↩ ارجع لمدينتي</button>');
   act.innerHTML=ah;
   const q=id=>act.querySelector(id);
   q('#cVote')&&(q('#cVote').onclick=()=>voteSheet(c));
@@ -272,8 +272,9 @@ function cityOverlay(v,c){
   q('#cBuild')&&(q('#cBuild').onclick=cityBuildMenu);
   q('#cMsg')&&(q('#cMsg').onclick=()=>{ if(!c.bld.some(b=>b.n==='صناديق بريد'&&b.st==='done')) return U.toast('تحتاج «صناديق بريد» لترسل رسالة جماعية'); U.sheet('رسالة لأهل المدينة','<textarea id="msgT" rows="4" style="width:100%" placeholder="مثال: يا أهل النخيل، باقي ٣ أحياء على شبكة المياه — ونفتح النافورة!"></textarea><button class="b-cu" id="msgS" style="margin-top:8px">أرسل</button>',b=>b.querySelector('#msgS').onclick=()=>{ E.news('رسالة الأمين: '+b.querySelector('#msgT').value.slice(0,120),c.id); U.close(); U.toast('وصلت رسالتك لأهل المدينة'); E.save(); }); });
   q('#cXfer')&&(q('#cXfer').onclick=()=>U.sheet('حوّل لـ'+E.T('fund'),'<p class="muted" style="margin-top:0">التحويل يبني مباني المدينة التي يستفيد منها الجميع، ويحسب لك نقطة مستوى لكل ١٠ '+E.T('curs')+'. رصيدك '+fmt(me().bal)+'.</p><div class="row"><input id="xA" type="number" min="1" max="'+me().bal+'" value="10" style="width:120px"><button class="b-ch" id="xG">حوّل</button></div>',b=>b.querySelector('#xG').onclick=()=>{ const w=E.transfer(me(),+b.querySelector('#xA').value); U.toast(w||'شكراً — وصل تحويلك للصندوق'); if(!w){ U.close(); E.save(); render(); } }));
+  q('#cBack')&&(q('#cBack').onclick=()=>{ watchCity=null; render(); });
   q('#cList')&&(q('#cList').onclick=()=>cityList(c));
-  q('#cOther')&&(q('#cOther').onclick=()=>{ if(!S().set.showOtherCities) return U.toast('المشرف أخفى تفاصيل المدن الأخرى — ترى ترتيبها فقط'); U.sheet('المدن الأخرى',S().cities.filter(x=>x.id!==c.id).map(x=>'<div class="card" style="margin-bottom:8px"><b>مدينة '+esc(x.name)+'</b><span>'+E.CITY_STAGES[E.cityStage(x)]+' · '+ar(E.cityDone(x))+' مبنى · الصندوق '+fmt(x.fund)+'</span><button class="b-line" data-c="'+x.id+'">شاهدها</button></div>').join(''),b=>b.querySelectorAll('[data-c]').forEach(x=>x.onclick=()=>{ U.close(); R.setScene({type:'city',cid:+x.dataset.c}); U.toast('تشاهد مدينة '+E.city(+x.dataset.c).name); })); });
+  q('#cOther')&&(q('#cOther').onclick=()=>{ if(!S().set.showOtherCities) return U.toast('المشرف أخفى تفاصيل المدن الأخرى — ترى ترتيبها فقط'); U.sheet('المدن الأخرى',S().cities.filter(x=>x.id!==c.id).map(x=>'<div class="card" style="margin-bottom:8px"><b>مدينة '+esc(x.name)+'</b><span>'+E.CITY_STAGES[E.cityStage(x)]+' · '+ar(E.cityDone(x))+' مبنى · الصندوق '+fmt(x.fund)+'</span><button class="b-line" data-c="'+x.id+'">شاهدها</button></div>').join(''),b=>b.querySelectorAll('[data-c]').forEach(x=>x.onclick=()=>{ U.close(); watchCity=+x.dataset.c; render(); U.toast('تشاهد مدينة '+E.city(+x.dataset.c).name); })); });
 }
 function D_remaining(c){ // مباني على طريق المطار
   const need=new Set(); const add=n=>{ if(need.has(n)||c.bld.some(b=>b.n===n&&b.st==='done')) return; need.add(n); E.CITYN[n].req.forEach(add); }; add('مطار'); return need.size; }
