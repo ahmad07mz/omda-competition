@@ -106,6 +106,7 @@ function tap(x,y){
   if(R.ghost()){ const [gx,gy]=R.inv(x,y); const g=R.ghost(); placeAt(Math.floor(gx-g.sz/2+.5),Math.floor(gy-g.sz/2+.5)); return; }
   const h=R.hit(x,y);
   if(sc.type==='hay'){
+    if(h.kind==='plot'||h.kind==='cbld'||h.kind==='need') return cityTap(h);
     if(visit!=null){ if(h.kind==='bld') bldInfo(E.st(visit),h.b,true); return; }
     const s=me();
     if(plantMode){ const [gx,gy]=R.inv(x,y); if(E.unplantAt(s,gx,gy)){ U.toast('شلت النبتة'); } else { const w=E.plant(s,plantMode,gx,gy); if(w) return U.toast(w); const p=R.toScreen(gx,gy,4); R.burst(p[0],p[1],8); } E.save(); plantBanner(); return; }
@@ -114,10 +115,22 @@ function tap(x,y){
     if(h.kind==='hut'){ U.sheet('كوخ البنّائين', builderList(s)); return; }
     if(h.kind==='road'){ const inf=s.bld.filter(b=>!b.sz); U.sheet('شبكات الحي ومرافقه', inf.length?inf.map(b=>'<div class="card" style="margin-bottom:8px"><b>'+esc(E.bn(b.n))+'</b><span class="small">'+(b.st==='build'?'يُبنى — باقي '+E.dur(b.t1-E.now()):'مكتمل ✓')+'</span><span class="small muted">'+esc(E.HAYN[b.n].why)+'</span></div>').join(''):'<p class="muted">لا شبكات بعد. الطرق والأرصفة والإنارات تُبنى حول حيّك كله وتظهر على الطريق المحيط به.</p>'); return; }
   } else { // المدينة
+    if(h.kind==='need'){ needSheet(h.c,h.n); return; }
     if(h.kind==='plot'){ if(h.s.id===me().id){ go('hay'); return; } if(!S().set.showOtherCities&&h.s.city!==me().city) return; visit=h.s.id; tab='hay'; render(); return; }
     if(h.kind==='cbld'){ const d=E.CITYN[h.b.n]; U.sheet(E.bn(h.b.n), '<div class="card"><img src="'+R.thumb(h.b.n,h.b.sz)+'" alt="" style="max-height:120px;align-self:center"><span>'+esc(d.why)+'</span>'+(d.perk?'<span class="tag t-ok">'+esc(d.perk)+'</span>':'')+'<span class="small muted">'+(h.b.st==='build'?'يُبنى — باقي '+E.dur(h.b.t1-E.now()):'مكتمل')+'</span></div>'); }
   }
 }
+// الضغط على عناصر المدينة من داخل الحي
+function cityTap(h){ if(h.kind==='need') return needSheet(h.c,h.n);
+  if(h.kind==='plot'){ if(h.s.id===me().id){ go('hay'); return; } if(!S().set.showOtherCities&&h.s.city!==me().city) return; visit=h.s.id; tab='hay'; render(); R.introHay(); return; }
+  if(h.kind==='cbld'){ const d=E.CITYN[h.b.n]; U.sheet(E.bn(h.b.n), '<div class="card"><img src="'+R.thumb(h.b.n,h.b.sz)+'" alt="" style="max-height:120px;align-self:center"><span>'+esc(d.why)+'</span>'+(d.perk?'<span class="tag t-ok">'+esc(d.perk)+'</span>':'')+'<span class="small muted">'+(h.b.st==='build'?'يُبنى — باقي '+E.dur(h.b.t1-E.now()):'مكتمل')+'</span></div>'); } }
+// تفاصيل احتياجات مشروع المدينة
+function needSheet(c,n){ const d=E.CITYN[n]; if(!d) return; const why=E.cityCan(c,d); const done=x=>c.bld.some(b=>b.n===x&&b.st==='done');
+  const rows=[]; rows.push('<div class="card" style="margin-bottom:8px"><b>الصندوق</b><span>'+fmt(c.fund)+' من '+fmt(d.p)+' '+E.T('cur')+(c.fund>=d.p?' ✓':' — ينقص '+fmt(d.p-c.fund))+'</span></div>');
+  rows.push('<div class="card" style="margin-bottom:8px"><b>المرحلة</b><span>'+(d.st<=E.cityStage(c)?'متاحة ✓':'تُفتح في «'+esc(E.CITY_STAGES[d.st])+'»')+'</span></div>');
+  if(d.req.length) rows.push('<div class="card" style="margin-bottom:8px"><b>مباني المدينة المطلوبة</b>'+d.req.map(r=>'<span>'+(done(r)?'✓ ':'✗ ')+esc(E.bn(r))+'</span>').join('')+'</div>');
+  if(d.hreq.length) rows.push('<div class="card" style="margin-bottom:8px"><b>من الأحياء</b>'+d.hreq.map(([x,p])=>{ const have=E.pctWith(c,x); return '<span>'+(have>=p?'✓ ':'✗ ')+esc(E.bn(x))+' في '+ar(p)+'٪ من الأحياء (الآن '+ar(have)+'٪)</span>'; }).join('')+'</div>');
+  U.sheet('🏗️ '+E.bn(n),'<p class="muted" style="margin-top:0">'+esc(d.why)+(d.perk?' — <b>'+esc(d.perk)+'</b>':'')+'</p>'+rows.join('')+'<p style="font-weight:700;color:'+(why?'#9C3A2B':'#2F6B57')+'">'+(why?'الآن: '+esc(why):'جاهز — بانتظار قرار أمين المدينة')+'</p>'); }
 function balPos(){ const r=$('#hudBal').getBoundingClientRect(), c=cv.getBoundingClientRect(); return [r.left-c.left+10, r.top-c.top+10]; }
 $('#fCollect').onclick=()=>{ const s=me(); const why=E.canAct(s); if(why) return U.toast(why); const r=E.collectAll(s); if(!r.amt) return U.toast('بلغت حد السوق اليوم أو لا شيء ناضج'); const c=cv.getBoundingClientRect(); R.fly(c.width/2,c.height/2,...balPos(),6); U.toast('+'+ar(r.amt)+' '+E.T('curs')); E.save(); render(); };
 

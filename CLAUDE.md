@@ -17,6 +17,7 @@
   - المصانع (فئة «صناعة») لازم تطل على شارع داخلي (`E.needsRoad`/`E.onRoad`/`E.whyNot`): مكبس وإنتاج يتكدّس عند الشارع (`productionYard`) وشاحنة تأتي من البوابة تحمّله (`shipTrip`). الحظائر ٣×٣ بساحة وحيوانات تتمشى (`A.barn`, `wanderers`).
   - الزرع الحر (`E.PLANTS`, `s.deco`): ورد/شجر/زهور/نخل يوزّعه العمدة بزر «ازرع»، زينة فقط. أحياء الآليين توزَّع تلقائياً (`decoOf`).
   - التصغير الزائد في الحي ينقل للمدينة، والتكبير على حي في المدينة يدخله (`R.onEdge`, `R.introCity`, `R.introHay`). الأحياء في المدينة مصغّرات حقيقية مبسّطة (`hoodMini`, `miniProxy`) مدموجة حسب المادة (`mergeStatic`) للأداء.
+  - محيط الحي هو مدينته الحقيقية (`cityContext`): الأحياء المجاورة وشوارع المدينة وأراضي مشاريعها بنفس المقياس (`GMAX`)، فالانتقال للمدينة متصل. في أراضي المدينة الفاضية لوحات «احتياجات البناء» لأقرب ٣ مشاريع (`nextProjects`/`drawNeed`) والضغط عليها يفتح تفاصيل الشروط والصندوق (`needSheet`).
   - `ui.js` الواجهة واللمس/السحب والتكبير. `admin.js` لوحة المعلم والمشرف.
   - `assets/{med,city,kn}/*.json` نماذج glTF مضمَّنة (data URIs) محفوظة بامتداد .json لأن الاستضافة لا تخدم .glb/.bin. المصادر: KayKit City Builder Bits وMedieval Hexagon وKenney Starter Kit City Builder، كلها CC0 (السطر الدال على المصدر موجود في الصفحة).
 - `excel/` مولّد الإكسل: `content.py` (المحتوى) + `build.py` (التنسيق) + `quran_q.py`. التشغيل: `cd excel && python3 build.py` ← `excel/out/`. يحتاج `pip install openpyxl`.
