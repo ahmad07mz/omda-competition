@@ -153,9 +153,12 @@ function buildMenu(){
     (list.length?'<div class="grid-cards">'+list.map(h=>{ const why=E.canBuild(s,h); const t=E.buildTime(s,h);
       return '<button class="bc'+(why?' off':'')+'" data-n="'+esc(h.n)+'"><div class="im"><img src="'+R.thumb(h.n,h.sz)+'" alt=""></div><div class="tx"><span class="nm">'+esc(E.bn(h.n))+'</span>'+
       '<span class="rw"><span>'+coinSVG.replace('22','16').replace('22','16')+' '+fmt(h.p)+'</span><span>⏱ '+E.dur(t)+'</span></span>'+
-      '<span class="rw small muted"><span>+'+ar(h.pts)+' نقطة</span><span>'+(h.inc?'دخل '+ar(h.inc)+'/يوم':(h.infra?'لكل الحي':'مرفق'))+'</span></span><span class="why">'+esc(why)+'</span></div></button>'; }).join('')+'</div>':'<p class="muted">لا مباني متاحة في هذه الفئة الآن.</p>');
-  U.sheet('ابنِ في حيّك',html,b=>{ b.querySelectorAll('.tabs button').forEach(x=>x.onclick=()=>{ bcat=x.dataset.c; buildMenu(); });
-    b.querySelectorAll('.bc').forEach(x=>x.onclick=()=>bldPreview(E.HAYN[x.dataset.n])); });
+      '<span class="rw small muted"><span>+'+ar(h.pts)+' نقطة</span><span>'+(h.inc?'دخل '+ar(h.inc)+'/يوم':(h.infra?'لكل الحي':'مرفق'))+'</span></span><span class="why">'+esc(why)+'</span></div></button>'; }).join('')+'</div>':'<p class="muted">لا مباني متاحة في هذه الفئة الآن.</p>')+
+    // حقول الأطراف منتجات زراعية تُحرث (تظهر في «الكل» و«زراعة»)
+    ((bcat==='الكل'||bcat==='زراعة')?'<p class="small" style="margin:12px 0 6px"><b>🌾 حقول الأطراف</b> <span class="muted">— حقولك '+ar((s.fields||[]).length)+' من '+ar(E.fieldCap(s))+' · ٤ لكل مبنى زراعي و٢ لكل تطوير</span></p><div class="grid-cards">'+E.CROPS.map(c=>{ const why=!E.cropOpen(s,c.k)?'يحتاج «'+c.by.map(n=>E.bn(n)).join('» أو «')+'»':((s.fields||[]).length>=E.fieldCap(s)?'بلغت حد حقولك':(s.bal<E.PLOW?'رصيدك لا يكفي':''));
+      return '<button class="bc cc'+(why?' off':'')+'" data-k="'+c.k+'"><div class="im" style="font-size:44px;display:grid;place-items:center">'+c.em+'</div><div class="tx"><span class="nm">'+esc(c.title)+'</span><span class="rw"><span>'+coinSVG.replace('22','16').replace('22','16')+' '+fmt(E.PLOW)+'</span><span>⏱ فوري</span></span><span class="rw small muted"><span>'+esc(c.prod)+'</span></span><span class="why">'+esc(why)+'</span></div></button>'; }).join('')+'</div>':'');
+  U.sheet('ابنِ في حيّك',html,b=>{ b.querySelectorAll('.cc').forEach(x=>x.onclick=()=>{ const c=E.CROPS.find(q=>q.k===x.dataset.k); if(!E.cropOpen(s,c.k)) return U.toast('يُفتح بـ«'+c.by.map(n=>E.bn(n)).join('» أو «')+'»'); U.close(); if(plantMode) endPlant(); fieldMode=c.k; $('#fField').classList.add('on'); fieldBanner(); }); b.querySelectorAll('.tabs button').forEach(x=>x.onclick=()=>{ bcat=x.dataset.c; buildMenu(); });
+    b.querySelectorAll('.bc:not(.cc)').forEach(x=>x.onclick=()=>bldPreview(E.HAYN[x.dataset.n])); });
 }
 function bldPreview(def){
   const s=me(); const why=E.canBuild(s,def); const opens=E.D.hay.filter(h=>h.req.includes(def.n)).map(h=>E.bn(h.n));
@@ -163,7 +166,7 @@ function bldPreview(def){
     '<p style="margin:0"><b>ليش؟</b> '+esc(def.why)+'</p>'+(def.perk?'<span class="tag t-ok">'+esc(def.perk)+'</span>':'')+
     '<div class="kv"><b>السعر</b><span>'+fmt(def.p)+' '+E.T('curs')+'</span><b>مدة البناء</b><span>'+E.dur(E.buildTime(s,def))+(E.buildTime(s,def)<def.h*E.HOUR?' (بدل '+E.dur(def.h*E.HOUR)+')':'')+'</span><b>نقاط المستوى</b><span>+'+ar(def.pts)+'</span>'+
     '<b>الدخل اليومي</b><span>'+(def.inc?ar(def.inc)+' '+E.T('curs')+(E.SHOPS.includes(def.n)&&!E.has(s,'بيوت')?' (نصفه حتى تُبنى البيوت)':''):'لا دخل — يفتح لك ما بعده')+'</span><b>يحتاج قبله</b><span>'+(def.req.length?def.req.map(r=>(E.has(s,r)?'✓ ':'✗ ')+esc(E.bn(r))).join('، '):'لا شيء')+'</span>'+
-    '<b>يفتح لك</b><span>'+(opens.length?esc(opens.join('، ')):'—')+'</span><b>المكان</b><span>'+(def.sz?(def.sz===2?'مربعان × مربعان':'مربع واحد'):'حول الحي كله (على الطريق المحيط)')+'</span></div>'+
+    '<b>يفتح لك</b><span>'+(opens.length?esc(opens.join('، ')):'—')+'</span><b>المكان</b><span>'+(def.sz?(def.sz===2?'مربعان × مربعان':'مربع واحد')+(E.isAgri(def.n)?' — داخل الحي أو في أطرافه':''):'حول الحي كله (على الطريق المحيط)')+'</span></div>'+
     (why?'<p class="tag t-stop" style="align-self:flex-start">'+esc(why)+'</p>':'')+
     '<button class="b-cu" id="doB" '+(why?'disabled':'')+' style="min-height:52px">'+(def.sz?'اختر المكان وابنِ':'ابنِ الآن')+'</button></div>', b=>{
       b.querySelector('#doB').onclick=()=>{ const blk=E.canAct(s); if(blk) return U.toast(blk); if(!def.sz){ const w=E.startBuild(s,def); if(w) return U.toast(w); U.close(); U.toast('بدأ البنّاء: '+E.bn(def.n)); E.save(); render(); return; } U.close(); startPlace(def); }; });
