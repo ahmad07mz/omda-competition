@@ -305,7 +305,7 @@ function cityOverlay(v,c){
   const act=document.createElement('div'); act.className='cityTop'; act.style.top='auto'; act.style.bottom='14px'; act.style.justifyContent='center'; act.classList.add('cAct'); v.appendChild(act);
   let ah='';
   if(c.vote&&c.id===me().city){ const voted=c.vote.voted[s.id]; ah+='<button class="b-cu" id="cVote">'+(voted?'✓ صوّتّ — النتيجة بعد '+E.dur(c.vote.close-E.now()):'🗳️ صوّت لأمين المدينة')+'</button>'; }
-  if(aminMode&&c.id===me().city){ ah+='<button class="b-gr" id="cCol"'+U.no(c.pend?'':'ما فيه دخل للمدينة يُحصَّل الحين — يتجمّع من الكهرباء والشركات مع الوقت')+'>💰 حصّل دخل المدينة ('+fmt(c.pend)+')</button><button class="b-cu" id="cBuild">🔨 ابنِ للمدينة</button><button class="b-ch" id="cDesign">🎨 صمّم المدينة</button><button class="b-gr" id="cDeco">🌷 زيّن</button><button class="b-line" id="cMsg">✉️ رسالة لأهل المدينة</button>'; }
+  if(aminMode&&c.id===me().city){ ah+='<button class="b-gr" id="cCol"'+U.no(c.pend?'':'ما فيه دخل للمدينة يُحصَّل الحين — يتجمّع من الكهرباء والشركات مع الوقت')+'>💰 حصّل دخل المدينة ('+fmt(c.pend)+')</button><button class="b-cu" id="cBuild">🔨 ابنِ للمدينة</button><button class="b-ch" id="cDesign">🎨 صمّم المدينة</button><button class="b-gr" id="cDeco">🌷 زيّن</button><button class="b-ch" id="cExp">🏗️ وسّع المدينة</button><button class="b-line" id="cMsg">✉️ رسالة لأهل المدينة</button>'; }
   else ah+=(c.id===me().city?'<button class="b-ch" id="cXfer">حوّل لـ'+esc(E.T('fund'))+'</button>':'')+'<button class="b-line" id="cList">مباني المدينة</button>'+(c.id===me().city?'<button class="b-line" id="cDesign">🎨 تصميم المدينة</button>':'')+(c.id===me().city?'<button class="b-line" id="cOther">المدن الأخرى</button>':'<button class="b-gr" id="cBack">↩ ارجع لمدينتي</button>');
   act.innerHTML=ah;
   const q=id=>act.querySelector(id);
@@ -314,6 +314,7 @@ function cityOverlay(v,c){
   q('#cBuild')&&(q('#cBuild').onclick=cityBuildMenu);
   q('#cDesign')&&(q('#cDesign').onclick=()=>designSheet(c));
   q('#cDeco')&&(q('#cDeco').onclick=()=>decoSheet(c));
+  q('#cExp')&&(q('#cExp').onclick=()=>expSheet(c));
   q('#cMsg')&&(q('#cMsg').onclick=()=>{ if(!c.bld.some(b=>b.n==='صناديق بريد'&&b.st==='done')) return U.toast('تحتاج «صناديق بريد» لترسل رسالة جماعية'); U.sheet('رسالة لأهل المدينة','<textarea id="msgT" rows="4" style="width:100%" placeholder="مثال: يا أهل النخيل، باقي ٣ أحياء على شبكة المياه — ونفتح النافورة!"></textarea><button class="b-cu" id="msgS" style="margin-top:8px">أرسل</button>',b=>b.querySelector('#msgS').onclick=()=>{ E.news('رسالة الأمين: '+b.querySelector('#msgT').value.slice(0,120),c.id); U.close(); U.toast('وصلت رسالتك لأهل المدينة'); E.save(); }); });
   q('#cXfer')&&(q('#cXfer').onclick=()=>U.sheet('حوّل لـ'+E.T('fund'),'<p class="muted" style="margin-top:0">التحويل يبني مباني المدينة التي يستفيد منها الجميع، ويحسب لك نقطة مستوى لكل ١٠ '+E.T('curs')+'. رصيدك '+fmt(me().bal)+'.</p><div class="row"><input id="xA" type="number" min="1" max="'+me().bal+'" value="10" style="width:120px"><button class="b-ch" id="xG">حوّل</button></div>',b=>b.querySelector('#xG').onclick=()=>{ const w=E.transfer(me(),+b.querySelector('#xA').value); if(w) return U.fail(w); U.toast('شكراً — وصل تحويلك للصندوق'); if(!w){ U.close(); E.save(); render(); } }));
   q('#cBack')&&(q('#cBack').onclick=()=>{ watchCity=null; render(); });
@@ -344,9 +345,22 @@ function designSheet(c){ const why=amWhy(c), d=E.design(c), DS=E.DS;
   const th='<div class="swRow">'+DS.themes.map(t=>'<button class="theme'+(d.theme===t.k?' on':'')+'" data-th="'+t.k+'"'+U.no(why)+'><span class="chips">'+['walk','curb','flower'].map(k=>'<i style="background:'+DS.styles.find(x=>x.k===k).opts.find(o=>o.k===t.v[k]).c+'"></i>').join('')+'</span><b>'+esc(t.n)+'</b></button>').join('')+'</div>';
   U.sheet('🎨 تصميم مدينة '+c.name,'<p class="muted" style="margin-top:0">'+(why?'⚠️ '+esc(why)+'. تقدر تشوف التصميم الحالي.':'أنت أمين المدينة: اختر ذوقها. الأنماط مجانية، وكل تغيير يُعلن في أخبار المدينة باسمك.')+'</p>'+
     '<h3 class="dsH">قوالب جاهزة</h3>'+th+DS.styles.map(st=>'<h3 class="dsH">'+esc(st.n)+' <span class="small muted">— '+esc(E.dOpt(c,st.k).n)+'</span></h3>'+swatches(st.opts,d[st.k],'s-'+st.k,why)).join('')+
-    '<p class="small muted">الزينة: '+ar((c.deco||[]).length)+' من '+ar(E.decoCap(c))+' قطعة · ألوان المباني ومكانها تختارها عند «ابنِ للمدينة» أو بالضغط على المبنى.</p>', b=>{
+    expHtml(c)+'<p class="small muted">الزينة: '+ar((c.deco||[]).length)+' من '+ar(E.decoCap(c))+' قطعة · ألوان المباني ومكانها تختارها عند «ابنِ للمدينة» أو بالضغط على المبنى.</p>', b=>{
     b.querySelectorAll('[data-th]').forEach(x=>x.onclick=()=>{ const w=E.setTheme(c,me(),x.dataset.th); if(w) return U.fail(w); E.save(); render(); designSheet(c); });
+    expBind(c,b,()=>designSheet(c));
     DS.styles.forEach(st=>b.querySelectorAll('[data-s-'+st.k+']').forEach(x=>x.onclick=()=>{ const w=E.setStyle(c,me(),st.k,x.getAttribute('data-s-'+st.k)); if(w) return U.fail(w); E.save(); render(); designSheet(c); })); }); }
+// توسعات المدينة: شوارع عريضة، جادّات، حديقة، بحيرة، توسعة إلى الضعف (من الصندوق، لا رجعة فيها)
+function expSheet(c){ U.sheet('🏗️ توسعات مدينة '+c.name,(amWhy(c)?'<p class="muted">⚠️ '+esc(amWhy(c))+'</p>':'<p class="muted" style="margin-top:0">أنت الأمين: وسّع الشوارع، أنشئ حديقة المدينة ووسّعها، احفر بحيرة، أو ضاعف مساحة المدينة. كل توسعة تُعلن في أخبار المدينة باسمك.</p>')+expHtml(c),b=>expBind(c,b,()=>expSheet(c))); }
+function expHtml(c){ const XP=E.cx(c), why=amWhy(c);
+  return '<h3 class="dsH">🏗️ توسعات المدينة <span class="small muted">— من الصندوق ('+fmt(c.fund)+')، ولا رجعة فيها</span></h3><div class="grid-cards">'+E.DS.exp.map(e=>{ const arr=Array.isArray(XP[e.k]), done=E.expDone(c,e.k), have=arr?XP[e.k].length:(XP[e.k]?1:0);
+    const st=arr?(have?ar(have)+' من '+ar(e.max)+' أراضٍ':'لم تُنشأ بعد'):(have?'✅ تمّت':''); const w=E.expWhy(c,me(),e.k), p=E.expPrice(c,e.k);
+    return '<div class="card" style="gap:4px"><b>'+esc(e.n)+'</b><span class="small">'+esc(e.why)+'</span>'+(st?'<span class="tag '+(done?'t-ok':'')+'">'+st+'</span>':'')+(done?'':'<button class="b-cu" data-ex="'+e.k+'"'+U.no(why||(w&&!/ينقص الصندوق/.test(w)?w:''))+'>'+(arr?(have?'وسّعها':'اختر أرضها')+' — ':'نفّذ — ')+fmt(p)+'</button>')+'</div>'; }).join('')+'</div>'; }
+function expBind(c,b,back){ b.querySelectorAll('[data-ex]').forEach(x=>x.onclick=()=>{ const k=x.dataset.ex; if(Array.isArray(E.cx(c)[k])) return expLots(c,k);
+  const w=E.cityExpand(c,me(),k); if(w) return U.fail(w); U.toast('🏗️ '+E.EXP[k].n+' — تمّت'); E.save(); render(); back(); }); }
+function expLots(c,k){ const e=E.EXP[k], XP=E.cx(c), cur=XP[k], p=E.expPrice(c,k), nm=k==='park'?'الحديقة':'البحيرة';
+  const allow=i=>cur.length&&!cur.some(j=>E.lotAdj(c,i,j))?'التوسعة تكون بأرض ملاصقة ل'+nm+' الحالية':'';
+  U.sheet((k==='park'?'🌳 ':'💧 ')+e.n,'<p class="muted" style="margin-top:0">'+esc(e.why)+'</p><p class="small">'+(cur.length?'اختر أرضاً فارغة ملاصقة ل'+nm+' فتلتحم بها ويختفي الشارع بينهما.':'اختر أرضاً فارغة.')+' السعر '+fmt(p)+' من الصندوق ('+fmt(c.fund)+'). يبقى للمباني الباقية '+ar(Math.max(0,E.spareLots(c)))+' أرض زائدة.</p><h3 class="dsH">اختر الأرض</h3>'+lotGrid(c,-1,null,allow), b=>{
+    b.querySelectorAll('[data-lot]').forEach(x=>x.onclick=()=>{ const w=E.cityExpand(c,me(),k,+x.dataset.lot); if(w) return U.fail(w); U.toast((k==='park'?'🌳 ':'💧 ')+e.n+' على أرض '+ar(+x.dataset.lot+1)); E.save(); U.close(); render(); }); }); }
 function decoSheet(c){ const why=amWhy(c), DS=E.DS, n=(c.deco||[]).length, cap=E.decoCap(c);
   U.sheet('🌷 زيّن المدينة','<p class="muted" style="margin-top:0">اختر قطعة ثم اضغط على أي أرض في المدينة (لا على الطريق ولا تحت مبنى). الثمن من صندوق المدينة ('+fmt(c.fund)+'). القطع '+ar(n)+' من '+ar(cap)+'.</p><div class="grid-cards">'+
     DS.deco.map(it=>{ const w=why||(n>=cap?'بلغت حد الزينة ('+ar(cap)+') — يزيد ١٠ مع كل مرحلة، أو أزل قطعة':(c.fund<it.p?'ينقص الصندوق '+fmt(it.p-c.fund)+' لشراء '+it.n:'')); const cnt=(c.deco||[]).filter(d=>d.k===it.k).length;
@@ -356,9 +370,10 @@ function decoBanner(){ const c=E.city(me().city), it=E.DS.deco.find(d=>d.k===dec
   bn.textContent=it.em+' اضغط على أرض في المدينة لتضع «'+it.n+'» ('+ar(it.p)+' من الصندوق '+fmt(c.fund)+') · اضغط قطعة لتزيلها · القطع '+ar((c.deco||[]).length)+'/'+ar(E.decoCap(c))+' · ✓ اضغط هنا للإنهاء'; bn.onclick=endDeco; }
 function endDeco(){ decoMode=null; const bn=$('#banner'); bn.style.display='none'; bn.onclick=null; bn.style.cursor=''; }
 // خريطة أراضي المدينة لاختيار مكان المبنى
-function lotGrid(c,sel,self){ const L=E.cityLayout(c).lots; E.ensureLots(c); const xs=[...new Set(L.map(l=>l[0]))].sort((a,b)=>a-b), zs=[...new Set(L.map(l=>l[1]))].sort((a,b)=>a-b); const by={}; c.bld.filter(b=>b.sz).forEach(b=>by[b.lot]=b);
+function lotGrid(c,sel,self,allow){ const L=E.cityLayout(c).lots; E.ensureLots(c); const XP=E.cx(c); const xs=[...new Set(L.map(l=>l[0]))].sort((a,b)=>a-b), zs=[...new Set(L.map(l=>l[1]))].sort((a,b)=>a-b); const by={}; c.bld.filter(b=>b.sz).forEach(b=>by[b.lot]=b);
   let h='<div class="lotGrid" style="grid-template-columns:repeat('+xs.length+',1fr)">'; zs.forEach(z=>xs.forEach(x=>{ const i=L.findIndex(l=>l[0]===x&&l[1]===z); if(i<0){ h+='<i></i>'; return; } const b=by[i];
-    if(b&&b!==self) h+='<span class="lot busy" title="'+esc(E.bn(b.n))+'">'+esc(E.bn(b.n).split(' ')[0])+'</span>'; else h+=(b&&b===self?'<span class="lot here">📍 هنا</span>':'<button class="lot'+(i===sel?' on':'')+'" data-lot="'+i+'">أرض '+ar(i+1)+'</button>'); }));
+    if(XP.park.includes(i)){ h+='<span class="lot busy" style="background:#CFE7B8">🌳 حديقة</span>'; return; } if(XP.lake.includes(i)){ h+='<span class="lot busy" style="background:#BFE3F5">💧 بحيرة</span>'; return; }
+    if(b&&b!==self) h+='<span class="lot busy" title="'+esc(E.bn(b.n))+'">'+esc(E.bn(b.n).split(' ')[0])+'</span>'; else h+=(b&&b===self?'<span class="lot here">📍 هنا</span>':'<button class="lot'+(i===sel?' on':'')+'" data-lot="'+i+'"'+(allow?U.no(allow(i)):'')+'>أرض '+ar(i+1)+'</button>'); }));
   return h+'</div><p class="small muted" style="margin:4px 0 0">«أرض ١» الأقرب لوسط المدينة. الأرقام نفسها مكتوبة على الأراضي الفارغة في المشهد.</p>'; }
 function citySetup(c,def,lot,col){ const free=E.freeLots(c); lot=free.includes(lot)?lot:free[0]; col=col??''; const cc=E.canColor(def.n);
   U.sheet('🔨 '+E.bn(def.n),'<p class="muted" style="margin-top:0">'+esc(def.why)+'</p>'+(cc?'<h3 class="dsH">لون الواجهات</h3>'+swatches(E.DS.bcol,col,'bc',''):'<p class="small muted">ساحة مفتوحة بلا واجهات تُلوَّن.</p>')+'<h3 class="dsH">اختر الأرض</h3>'+lotGrid(c,lot)+

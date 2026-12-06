@@ -207,13 +207,21 @@ E.upgrade = (s,b)=>{ const w=E.canUp(s,b); if(w) return w; const p=E.upSpot(s,b)
 // وكل عمدة جديد ينضم للمدينة يفتح قطعة حي في الحلقة التالية. الوحدة: قطعة الحي ٥×٥ (E.HS)
 E.HS = 5;
 E.RINGS = [[5,20.5,9],[10,33,27],[15,45.5,15]]; // [عدد القطع، نصف القطر، زاوية البداية]
-E.cityLayout = c=>{ const nL=E.D.city.filter(d=>d.sz).length, cols=5, P=3.6, rows=Math.ceil(nL/cols), x0=-(cols*P-.6)/2, z0=-(rows*P-.6)/2;
-  const lots=[]; for(let r=0;r<rows;r++)for(let q=0;q<cols;q++) lots.push([x0+q*P, z0+r*P]);
-  lots.sort((a,b)=>Math.hypot(a[0]+1.5,a[1]+1.5)-Math.hypot(b[0]+1.5,b[1]+1.5));
-  const core=[x0-.5, z0-.5, -x0+.5, -z0+.5];
-  const centers=[], ang=[]; E.RINGS.forEach(([n,R,a0])=>{ for(let k=0;k<n;k++){ const a=(a0+k*360/n)*Math.PI/180; centers.push([Math.cos(a)*R,Math.sin(a)*R]); ang.push(a); } });
+// أراضي مشاريع المدينة: شبكة ٥×٦ (أو ٧×٨ بعد «توسعة المدينة»)، والشارع بينها يتسع بـ«شوارع عريضة» ثم «جادّات».
+// ترتيب الأراضي الأصلية ثابت (رقم الأرض b.lot لا يتغير)، والأراضي الجديدة تُلحق بعدها. والعالم حولها (الأحياء والأنهار) يتسع بنسبة E.cityK
+E.cx = c=>{ c.exp=c.exp||{}; const x=c.exp; x.park=x.park||[]; x.lake=x.lake||[]; return x; };
+E.cityGap = c=>{ const x=E.cx(c); return x.blvd?1.8:(x.wide?1.2:.6); };
+const BASEQR=(()=>{ const P=3.6, x0=-(5*P-.6)/2, z0=-(6*P-.6)/2, a=[]; for(let r=0;r<6;r++)for(let q=0;q<5;q++) a.push([x0+q*P,z0+r*P,q,r]);
+  a.sort((u,v)=>Math.hypot(u[0]+1.5,u[1]+1.5)-Math.hypot(v[0]+1.5,v[1]+1.5)); return a.map(u=>[u[2],u[3]]); })();
+const LAYC={};
+E.cityLayout = c=>{ const big=!!E.cx(c).big, gap=E.cityGap(c), key=c.id+'|'+big+'|'+gap; if(LAYC[key]) return LAYC[key];
+  const P=3+gap, cols=big?7:5, rows=big?8:6, o=big?1:0; const at=(q,r)=>[(q-(cols-1)/2)*P-1.5,(r-(rows-1)/2)*P-1.5];
+  const qr=BASEQR.map(([q,r])=>[q+o,r+o]); if(big){ const ex=[]; for(let r=0;r<rows;r++)for(let q=0;q<cols;q++) if(!qr.some(([a,b])=>a===q&&b===r)) ex.push([q,r]); ex.sort((u,v)=>Math.hypot(u[0]-3,u[1]-3.5)-Math.hypot(v[0]-3,v[1]-3.5)); qr.push(...ex); }
+  const lots=qr.map(([q,r])=>at(q,r)); const hx=cols*P/2-gap/2+.5, hz=rows*P/2-gap/2+.5; const core=[-hx,-hz,hx,hz];
+  const k=Math.max(1,Math.hypot(hx,hz)/14.34); const centers=[], ang=[]; E.RINGS.forEach(([n,R,a0])=>{ for(let j=0;j<n;j++){ const a=(a0+j*360/n)*Math.PI/180; centers.push([Math.cos(a)*R*k,Math.sin(a)*R*k]); ang.push(a); } });
   const hoodCells=centers.map(([x,z])=>[x-E.HS/2,z-E.HS/2]);
-  return {hoodCells,lots,core,centers,ang}; };
+  return LAYC[key]={hoodCells,lots,core,centers,ang,qr,P,gap,cols,rows,k,at}; };
+E.cityK = c=>E.cityLayout(c).k;
 E.freeSpot = (s,sz,n)=>{ const G=E.grid(s); const r=rng(s.id*97+s.bld.length*13+1); const tries=[];
   if(E.isAgri(n)){ for(let y=-6;y<=G+6-sz;y++)for(let x=-6;x<=G+6-sz;x++) if(x<0||y<0||x+sz>G||y+sz>G) tries.push([x,y,r()-1]); }
   for(let y=0;y<=G-sz;y++)for(let x=0;x<=G-sz;x++) tries.push([x,y,r()]);
@@ -416,8 +424,8 @@ E.setStyle = (c,s,k,v)=>{ const w=notAmin(c,s); if(w) return w; const st=DS.styl
 E.setTheme = (c,s,k)=>{ const w=notAmin(c,s); if(w) return w; const t=DS.themes.find(x=>x.k===k); if(!t) return 'قالب غير معروف';
   Object.assign(E.design(c),t.v,{theme:k,set:true}); E.news('🎨 أمين مدينة '+c.name+' طبّق قالب «'+t.n+'» على المدينة',c.id); return ''; };
 // أراضي المشاريع: لكل مبنى ذي مساحة أرض (b.lot)، والقديم يأخذ الأراضي بالترتيب
-E.ensureLots = c=>{ const used=new Set(c.bld.filter(b=>b.sz&&b.lot>=0).map(b=>b.lot)); let i=0; c.bld.forEach(b=>{ if(!b.sz||b.lot>=0) return; while(used.has(i)) i++; b.lot=i; used.add(i); }); };
-E.freeLots = c=>{ E.ensureLots(c); const n=E.cityLayout(c).lots.length, used=new Set(c.bld.filter(b=>b.sz).map(b=>b.lot)); const out=[]; for(let i=0;i<n;i++) if(!used.has(i)) out.push(i); return out; };
+E.ensureLots = c=>{ const x=E.cx(c); const used=new Set(c.bld.filter(b=>b.sz&&b.lot>=0).map(b=>b.lot).concat(x.park,x.lake)); let i=0; c.bld.forEach(b=>{ if(!b.sz||b.lot>=0) return; while(used.has(i)) i++; b.lot=i; used.add(i); }); };
+E.freeLots = c=>{ E.ensureLots(c); const x=E.cx(c); const n=E.cityLayout(c).lots.length, used=new Set(c.bld.filter(b=>b.sz).map(b=>b.lot).concat(x.park,x.lake)); const out=[]; for(let i=0;i<n;i++) if(!used.has(i)) out.push(i); return out; };
 E.footprint = (c,b)=>{ const L=E.cityLayout(c).lots[b.lot]; if(!L) return null; const off=(3-b.sz)/2; return [L[0]+off,L[1]+off,L[0]+off+b.sz,L[1]+off+b.sz]; };
 function clearDecoUnder(c,b){ const f=E.footprint(c,b); if(!f||!c.deco) return; const n=c.deco.length; c.deco=c.deco.filter(d=>!(d.x>f[0]-.15&&d.x<f[2]+.15&&d.z>f[1]-.15&&d.z<f[3]+.15)); if(c.deco.length<n) E.news('أُزيلت '+ar(n-c.deco.length)+' قطعة زينة من أرض مبنى '+E.bn(b.n)+' الجديد',c.id); }
 const NOCOL=['سلل مهملات','صناديق بريد','لوحة إعلانات','نافورة','منتزهات','ملاعب','كورنيش البحر','ميناء الصيد','ملاهي','مطار'];
@@ -431,12 +439,31 @@ E.cityRecolor = (c,s,b,col)=>{ const w=notAmin(c,s); if(w) return w; if(!DS.bcol
 // الزينة: قطع على أراضي المدينة فقط، تُدفع من الصندوق، بحد يزيد بالمراحل
 E.decoCap = c=>DS.cap[0]+DS.cap[1]*Math.max(1,E.cityStage(c));
 E.decoWhere = (c,x,z)=>{ const lay=E.cityLayout(c); E.ensureLots(c); const i=lay.lots.findIndex(([lx,lz])=>x>lx+.12&&x<lx+2.88&&z>lz+.12&&z<lz+2.88); if(i<0) return 'ضع الزينة داخل أرض من أراضي المدينة، لا على الطريق';
-  const b=c.bld.find(q=>q.sz&&q.lot===i); if(b){ const f=E.footprint(c,b); if(x>f[0]-.1&&x<f[2]+.1&&z>f[1]-.1&&z<f[3]+.1) return 'هنا مبنى '+E.bn(b.n)+' — ضعها حوله'; }
+  if(E.cx(c).lake.includes(i)) return 'هذه بحيرة — ضع الزينة على الشاطئ في أرض أخرى'; const b=c.bld.find(q=>q.sz&&q.lot===i); if(b){ const f=E.footprint(c,b); if(x>f[0]-.1&&x<f[2]+.1&&z>f[1]-.1&&z<f[3]+.1) return 'هنا مبنى '+E.bn(b.n)+' — ضعها حوله'; }
   if((c.deco||[]).some(d=>Math.hypot(d.x-x,d.z-z)<.32)) return 'فيه قطعة زينة هنا'; return ''; };
 E.cityDecoAdd = (c,s,k,x,z)=>{ const w=notAmin(c,s); if(w) return w; const it=DS.deco.find(d=>d.k===k); if(!it) return 'قطعة غير معروفة'; c.deco=c.deco||[];
   if(c.deco.length>=E.decoCap(c)) return 'بلغت حد الزينة ('+ar(E.decoCap(c))+') — يزيد ١٠ مع كل مرحلة جديدة للمدينة، أو أزل قطعة'; if(c.fund<it.p) return 'ينقص الصندوق '+E.fmt(it.p-c.fund)+' لشراء '+it.n;
   const ww=E.decoWhere(c,x,z); if(ww) return ww; c.fund-=it.p; c.deco.push({k,x:+x.toFixed(2),z:+z.toFixed(2)}); return ''; };
 E.cityDecoDel = (c,s,x,z)=>{ if(notAmin(c,s)) return false; const i=(c.deco||[]).findIndex(d=>Math.hypot(d.x-x,d.z-z)<.3); if(i<0) return false; c.deco.splice(i,1); return true; };
+// توسعات المدينة (ورقة «تصميم المدينة»): يشتريها الأمين من الصندوق ولا رجعة فيها
+const EXP=Object.fromEntries((DS.exp||[]).map(x=>[x.k,x])); E.EXP=EXP;
+E.spareLots = c=>E.freeLots(c).length - D.city.filter(d=>d.sz&&!c.bld.some(b=>b.n===d.n)).length;
+E.lotAdj = (c,a,b)=>{ const Q=E.cityLayout(c).qr; return Q[a]&&Q[b]&&Math.abs(Q[a][0]-Q[b][0])+Math.abs(Q[a][1]-Q[b][1])===1; };
+E.expPrice = (c,k)=>{ const e=EXP[k]; if(!e) return 0; return k==='park'?e.p*(E.cx(c).park.length+1):e.p; };
+E.expDone = (c,k)=>{ const x=E.cx(c), e=EXP[k]; return Array.isArray(x[k])?x[k].length>=e.max:!!x[k]; };
+E.expWhy = (c,s,k)=>{ const w=notAmin(c,s); if(w) return w; const e=EXP[k], x=E.cx(c); if(!e) return 'توسعة غير معروفة';
+  if(E.expDone(c,k)) return Array.isArray(x[k])?'بلغت '+e.n+' حدها ('+ar(e.max)+' أراضٍ)':'تمت من قبل';
+  if(e.req&&!x[e.req]) return 'تحتاج أولاً: '+EXP[e.req].n;
+  if(Array.isArray(x[k])&&E.spareLots(c)<1) return 'الأراضي الفارغة بالكاد تكفي مباني المدينة الباقية — وسّع المدينة أولاً («'+EXP.big.n+'»)';
+  const p=E.expPrice(c,k); if(c.fund<p) return 'ينقص الصندوق '+E.fmt(p-c.fund)+' — '+e.n+' بـ'+E.fmt(p); return ''; };
+// تغيّر الشبكة (شوارع أو مساحة): المباني تبقى بأرقام أراضيها، والزينة تنتقل مع أرضها
+function relayout(c,fn){ const L0=E.cityLayout(c).lots, rel=(c.deco||[]).map(d=>{ const i=L0.findIndex(([x,z])=>d.x>=x&&d.x<=x+3&&d.z>=z&&d.z<=z+3); return i<0?null:[i,d.x-L0[i][0],d.z-L0[i][1]]; });
+  fn(); const L1=E.cityLayout(c).lots; c.deco=(c.deco||[]).filter((d,j)=>{ const r=rel[j]; if(!r) return false; d.x=+(L1[r[0]][0]+r[1]).toFixed(2); d.z=+(L1[r[0]][1]+r[2]).toFixed(2); return true; }); }
+E.cityExpand = (c,s,k,lot)=>{ const w=E.expWhy(c,s,k); if(w) return w; const e=EXP[k], x=E.cx(c), p=E.expPrice(c,k);
+  if(Array.isArray(x[k])){ if(!E.freeLots(c).includes(lot)) return 'اختر أرضاً فارغة'; if(x[k].length&&!x[k].some(i=>E.lotAdj(c,i,lot))) return 'التوسعة تكون بأرض ملاصقة لل'+(k==='park'?'حديقة':'بحيرة')+' الحالية (المعلَّمة بإطار)';
+    c.fund-=p; x[k].push(lot); if(k==='lake'){ const [lx,lz]=E.cityLayout(c).lots[lot]; c.deco=(c.deco||[]).filter(d=>!(d.x>=lx&&d.x<=lx+3&&d.z>=lz&&d.z<=lz+3)); }
+    E.news((k==='park'?'🌳 ':'💧 ')+'أمين مدينة '+c.name+(x[k].length>1?' وسّع '+e.n:' أنشأ '+e.n)+' على أرض '+ar(lot+1),c.id); return ''; }
+  c.fund-=p; relayout(c,()=>{ x[k]=1; }); E.news((k==='big'?'🏗️ ':'🛣️ ')+'أمين مدينة '+c.name+': '+e.n,c.id); return ''; };
 function cityFreeSpot(c,sz){ const occ={}; c.bld.filter(b=>b.sz).forEach(b=>{for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) occ[(b.x+i)+','+(b.y+j)]=1;});
   const C=[]; for(let y=0;y<=10-sz;y++)for(let x=0;x<=10-sz;x++) C.push([x,y,Math.hypot(x+sz/2-5,y+sz/2-5)]); C.sort((a,b)=>a[2]-b[2]);
   for(const [x,y] of C){ let ok=true; for(let i=0;i<sz&&ok;i++)for(let j=0;j<sz;j++) if(occ[(x+i)+','+(y+j)]) {ok=false;break;} if(ok) return [x,y]; } return [0,0]; }
