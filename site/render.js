@@ -697,8 +697,11 @@ function cityWorld(c){ const key=c.id+'|'+E.cityHoods(c).length+'|'+E.cityGap(c)
   // الطرق: من حافة المدينة إلى مدخل كل حي بانحناءة خفيفة
   const roads=used.map(([hx,hz],i)=>{ const a=lay.ang[i], ca=Math.cos(a), sa=Math.sin(a), t0=Math.min(hx/Math.max(1e-6,Math.abs(ca)),hz/Math.max(1e-6,Math.abs(sa))), R=0; const P0=[ca*t0,sa*t0]; // ينتهي الطريق في منتصف ضلع الحي المقابل للمدينة، حيث يبدأ ممر الحي
     const nx=Math.abs(ca)>Math.abs(sa)?-Math.sign(ca):0, nz=nx?0:-Math.sign(sa), P2=[hx+nx*2.5,hz+nz*2.5], L=Math.hypot(P2[0]-P0[0],P2[1]-P0[1]); const P1=[P2[0]+nx*L*.45,P2[1]+nz*L*.45]; const pts=[]; for(let k=0;k<=24;k++){ const t=k/24, u=1-t; pts.push([u*u*P0[0]+2*u*t*P1[0]+t*t*P2[0], u*u*P0[1]+2*u*t*P1[1]+t*t*P2[1]]); } return pts; });
-  // أبواب المدينة الأربعة: طريق مستقيم من منتصف كل ضلع إلى الخارج، يتوقف قبل أي حي
-  const cr0=lay.core, gates=[['n',0,cr0[1],0,-1,'الباب الشمالي'],['s',0,cr0[3],0,1,'الباب الجنوبي'],['e',cr0[2],0,1,0,'الباب الشرقي'],['w',cr0[0],0,-1,0,'الباب الغربي']].map(([k,x,z,dx,dz,n])=>{ const pts=[[x+dx*.25,z+dz*.25]]; for(let d=.5;d<60*K;d+=.5){ const px=x+dx*d, pz=z+dz*d; if(used.some(([hx,hz])=>Math.abs(px-hx)<3.4&&Math.abs(pz-hz)<3.4)) break; if(Math.hypot(px,pz)>Rm+6) break; pts.push([px,pz]); } return {k,n,x,z,dx,dz,pts}; });
+  // أبواب المدينة الأربعة: لا طرق خاصة بها؛ كل باب يقع حيث يخرج طريق حي من المدينة (أقرب طريق لمنتصف الضلع)، وإن لم يوجد طريق فبوابة في السور فقط
+  const cr0=lay.core, sideOf=p=>Math.abs(p[0])/hx>Math.abs(p[1])/hz?(p[0]>0?'e':'w'):(p[1]>0?'s':'n'), taken=new Set();
+  const gates=[['n',0,cr0[1],0,-1,'الباب الشمالي'],['s',0,cr0[3],0,1,'الباب الجنوبي'],['e',cr0[2],0,1,0,'الباب الشرقي'],['w',cr0[0],0,-1,0,'الباب الغربي']].map(([k,x,z,dx,dz,n])=>{
+    let bi=-1, bd=1e9; roads.forEach((rd,i)=>{ if(taken.has(i)||sideOf(rd[0])!==k) return; const d=Math.hypot(rd[0][0]-x,rd[0][1]-z); if(d<bd){ bd=d; bi=i; } });
+    if(bi<0) return {k,n,x,z,dx,dz,pts:[]}; taken.add(bi); const rd=roads[bi]; return {k,n,x:dx?x:rd[0][0],z:dz?z:rd[0][1],dx,dz,pts:rd}; });
   // النهران: من الشلال عند سفح الجبل إلى قرب المدينة، ثم يلتف بين الأحياء ويخرج إلى الأفق
   // النهران: مجرى طبيعي متعرّج (منحنى ناعم عبر نقاط عشوائية) من الشلال إلى قرب المدينة ثم يخرج بين الأحياء
   const rr=E.rng(c.id*71+5), P=(a,r)=>new T.Vector3(Math.cos(a*RAD)*r,0,Math.sin(a*RAD)*r);
@@ -708,7 +711,7 @@ function cityWorld(c){ const key=c.id+'|'+E.cityHoods(c).length+'|'+E.cityGap(c)
     const ws=pts.map((p,i)=>.62+.22*Math.sin(i*.045+j*3)+.1*Math.sin(i*.17+j)+Math.min(.5,i/420*.9));
     return {pts,ws,src:pts[0],dir:Math.atan2(pts[3][1]-pts[0][1],pts[3][0]-pts[0][0])}; });
   // الجسور: حيث يعبر الطريق النهر
-  const bridges=[]; roads.concat(gates.map(q=>q.pts)).forEach(rd=>rivers.forEach(rv=>{ let best=null; rd.forEach((p,k)=>{ if(!k) return; rv.pts.forEach(q=>{ const d=Math.hypot(p[0]-q[0],p[1]-q[1]); if(d<.45&&(!best||d<best.d)) best={d,p,k}; }); }); if(best){ const a=rd[best.k-1]; bridges.push([best.p[0],best.p[1],Math.atan2(-(best.p[1]-a[1]),best.p[0]-a[0])]); } }));
+  const bridges=[]; roads.forEach(rd=>rivers.forEach(rv=>{ let best=null; rd.forEach((p,k)=>{ if(!k) return; rv.pts.forEach(q=>{ const d=Math.hypot(p[0]-q[0],p[1]-q[1]); if(d<.45&&(!best||d<best.d)) best={d,p,k}; }); }); if(best){ const a=rd[best.k-1]; bridges.push([best.p[0],best.p[1],Math.atan2(-(best.p[1]-a[1]),best.p[0]-a[0])]); } }));
   // الجبال: نصف حلقة خلف المدينة (بعيداً عن الكاميرا)
   const r=E.rng(c.id*53+7), mounts=[]; for(let a=100;a<=340;a+=13+r()*9){ const R=Rm+2+r()*5, h=6+r()*6; mounts.push([Math.cos(a*RAD)*R,Math.sin(a*RAD)*R,4.5+r()*3,h]); if(r()<.6){ const R2=R+6+r()*6; mounts.push([Math.cos((a+6)*RAD)*R2,Math.sin((a+6)*RAD)*R2,6+r()*3,h*1.35]); } }
   const v={lay,n,used,roads,gates,rivers,bridges,mounts,Rm,ext:[x0,z0,x1,z1]}; cityWorld.k=key; cityWorld.v=v; return v; }
@@ -917,7 +920,7 @@ function cityAgents(c,W,g){ const lay=W.lay, cr=lay.core, x=E.sec(c), r=E.rng(c.
   // شاحنات الشحن: تأتي من طريق باب، وتقف عند التفتيش إن وُجد، ثم تدخل وتدور وتخرج
   W.gates.forEach((q,i)=>{ if(q.pts.length<6||i%2&&c.bld.length<8) return; const out=q.pts.slice(0,Math.min(q.pts.length,24)).reverse(); const [ex,ez]=[q.x-q.dx*.12,q.z-q.dz*.12];
     const corner=[q.dz?(i%2?cr[0]+.12:cr[2]-.12):ex, q.dx?(i%2?cr[1]+.12:cr[3]-.12):ez]; const pts=out.concat([[ex,ez],corner]); const back=[...pts].reverse(); const full=pts.concat(back.slice(1));
-    const chk=(x.fixed[q.k]==='scan'||x.fixed[q.k]==='cars'||(q.k==='e'&&x.fixed.truck))?full.findIndex(p=>Math.hypot(p[0]-q.x-q.dx*2,p[1]-q.z-q.dz*2)<.3):-1;
+    const chk=(x.fixed[q.k]==='scan'||x.fixed[q.k]==='cars'||(q.k==='e'&&x.fixed.truck))?(()=>{ const k0=q.pts.findIndex(p=>Math.hypot(p[0]-q.x,p[1]-q.z)>1.6); return k0<0?-1:out.length-1-k0; })():-1;
     const tk=truck(['#2F6B57','#4B8BC4','#C47E4A','#E8463A'][i]); tk.scale.setScalar(1.8); ag.add(tk); const fl=follower(full,1.0,chk>0?[[chk,1600],[pts.length-1,2200]]:[[pts.length-1,2200]]), ph=i*7000; tk.userData.anim=t=>{ const p=fl(t+ph); tk.position.set(p.x,.02,p.z); tk.rotation.y=p.a; }; }); }
 function buildCity(c,ctx){ const g=new T.Group(); const has=n=>c.bld.some(b=>b.n===n&&b.st==='done');
   const hoods=E.cityHoods(c); const W=cityWorld(c), lay=W.lay; const paved=has('طريق سريع'); const ext=W.ext, n=hoods.length;
@@ -926,7 +929,6 @@ function buildCity(c,ctx){ const g=new T.Group(); const has=n=>c.bld.some(b=>b.n
   const dm=mtex('dirtroad',TX.path()); const am=mtex('asphalt',TX.asphalt()); const sm=paved?am:dm; const H=ctx?.006:.012;
   // طريق من المدينة إلى كل حي، وطريق دائري حول أراضي المشاريع
   W.roads.forEach(rd=>{ const ms=new T.Mesh(strip(rd,.5,H+.004),sm); ms.receiveShadow=true; g.add(ms); if(paved){ const lm=new T.Mesh(strip(rd,.05,H+.008),mat('#FFD23F')); g.add(lm); } });
-  W.gates.forEach(q=>{ if(q.pts.length<2) return; const ms=new T.Mesh(strip(q.pts,.62,H+.004),sm); ms.receiveShadow=true; g.add(ms); if(paved) g.add(new T.Mesh(strip(q.pts,.05,H+.008),mat('#FFD23F'))); });
   const cr=lay.core; for(const [x,z,w,d] of [[(cr[0]+cr[2])/2,cr[1],cr[2]-cr[0]+.5,.5],[(cr[0]+cr[2])/2,cr[3],cr[2]-cr[0]+.5,.5],[cr[0],(cr[1]+cr[3])/2,.5,cr[3]-cr[1]+.5],[cr[2],(cr[1]+cr[3])/2,.5,cr[3]-cr[1]+.5]]) g.add(Box(w,H,d,sm,x,0,z));
   { const P=lay.P, gp=lay.gap, sw=gp-.3, X0=lay.at(0,0)[0], Z0=lay.at(0,0)[1]; const blvd=gp>1.5, mg=new T.Group();
     const lineX=i=>X0+i*P-gp/2, lineZ=i=>Z0+i*P-gp/2;
