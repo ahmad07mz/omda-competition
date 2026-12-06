@@ -1157,5 +1157,7 @@ R.init=canvas=>{ cv=canvas; renderer=new T.WebGLRenderer({canvas:cv,antialias:tr
   ov=document.createElement('canvas'); ov.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:2'; cv.parentNode.appendChild(ov); octx=ov.getContext('2d');
   R.resize(); new ResizeObserver(()=>{ R.resize(); }).observe(cv); requestAnimationFrame(frame); };
 R._world=c=>cityWorld(c);
+// أدوات للّقطات التعبيرية في الملف التعريفي (لا أثر لها على اللعب)
+R._kit=()=>({T,person,policeCar,car,truck,Box,Sph,Cyl,Cone,mat,signSprite,sun,hemi,amb,scene:world&&world.parent});
 window.R=R;
 })();
