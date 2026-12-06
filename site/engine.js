@@ -14,7 +14,7 @@ const GRID = [8,10,12,14,16,16,16];
 const CITY_STAGES = ['مدينة نائمة','المدينة تستيقظ','مدينة عامرة','مدينة مزدهرة','العاصمة'];
 const STAGE_AT = [0,0,5,13,21];
 // مبانٍ تتم على مستوى الحي كله (لا تُوضع في مربع): تغيّر المشهد
-const INFRA = ['طرق','أرصفة','شبكة مياه','شبكة صرف','سور الحي','لوحة اسم الحي','شجر','تركيب إنارات','إشارات','مظلات انتظار','زخرفة الطرق'];
+const INFRA = ['مصنع مياه','طرق','أرصفة','شبكة مياه','شبكة صرف','سور الحي','لوحة اسم الحي','شجر','تركيب إنارات','إشارات','مظلات انتظار','زخرفة الطرق'];
 const BIG = ['بيوت','مزرعة','مزرعة نخيل','حضيرة أبقار وأغنام','حضيرة دجاج','مسجد','جامع الحي','مدرسة','حديقة الحي','ساحة ألعاب','مركز تحفيظ الحي','مواقف سيارات','محطة وقود','مطعم','نادي الحي','مجلس الحي','محطة خلط خرسانة','مصنع حديد','معمل ألبان','مسلخ'];
 const SHOPS = D.hay.filter(h=>h.cat==='خدمة').map(h=>h.n);
 // الحظائر لها ساحة (٣×٣) تتمشى فيها الحيوانات
@@ -127,7 +127,7 @@ E.unread = s=>{ const c=S.cities[s.city]; return s.inbox.filter(m=>m.t>(s.mailSe
 function residentMail(s,r){ const has=n=>E.has(s,n), L=E.lvlOf(s), C=[], T=[];
   if(!has('طرق')&&L>=1) C.push(['dust','الغبار تعبنا 😷','الشوارع ترابية والغبار يدخل البيوت — نتمنى «طرق» تزفلت الحي']);
   if(!has('شبكة مياه')&&L>=1) C.push(['water','الماء يجينا بالوايت 🚚','نحتاج «شبكة مياه» توصل الماء لكل بيت']);
-  if(!has('بئر ماء')) C.push(['river','النهر جاف ومهجور 🏜️','لو يُحفر «بئر ماء» يرجع الماء للنهر ويرجع البط']);
+  if(!has('مصنع مياه')) C.push(['river','النهر جاف والبئر اللي عنده مهجور 🏜️','لو يُرمَّم البئر ويصير «مصنع مياه» يرجع الماء للنهر ويرجع البط']);
   if(has('طرق')&&!has('تركيب إنارات')&&L>=2) C.push(['dark','الشوارع مظلمة بالليل 🌑','نخاف نمشي بالليل — «تركيب إنارات» يريّحنا']);
   if(has('بيوت')&&!has('بقالة')) C.push(['shop','ما فيه بقالة قريبة 🛒','نروح بعيد عشان نشتري — نبي «بقالة» في الحي']);
   if(has('بيوت')&&!has('مسجد')) C.push(['mosque','نصلي بعيد 🕌','الحي يحتاج «مسجد» قريب من البيوت']);
@@ -382,13 +382,20 @@ function syncNasheet(today){
 E.cityHoods = c=>S.st.filter(s=>s.city===c.id);
 E.pctWith = (c,n)=>{ const h=E.cityHoods(c); return h.length?Math.round(100*h.filter(s=>E.has(s,n)).length/h.length):0; };
 E.cityDone = c=>c.bld.filter(b=>b.st==='done').length;
+E.hoodName = s=>'حي '+(s.hayName||ar(s.hay));
+// متطلب من الأحياء: كم حياً عنده المبنى وكم يلزم ومن الناقص
+E.hreqInfo = (c,n,p)=>{ const h=E.cityHoods(c); const w=h.filter(s=>E.has(s,n)); const need=Math.ceil(p*h.length/100-1e-9); return {all:h.length,have:w.length,need,ok:h.length>0&&w.length>=need,miss:h.filter(s=>!E.has(s,n))}; };
+// تقدم المرحلة: كم اكتمل وكم يلزم للمرحلة القادمة، وما الذي يمنع مباني المرحلة الحالية
+E.stageInfo = c=>{ const st=E.cityStage(c), done=E.cityDone(c); if(st<1||st>=4) return {st,done,next:null};
+  const left=E.D.city.filter(d=>d.st<=st&&!c.bld.some(b=>b.n===d.n&&b.st==='done'));
+  return {st,done,next:STAGE_AT[st+1],left,stuck:left.filter(d=>!c.bld.some(b=>b.n===d.n)&&d.hreq.some(([n,p])=>!E.hreqInfo(c,n,p).ok))}; };
 E.cityStage = c=>{ if(!c.woke) return 0; const n=E.cityDone(c); let st=1; for(let i=2;i<=4;i++) if(n>=STAGE_AT[i]) st=i; return st; };
 E.l3Count = c=>E.cityHoods(c).filter(s=>E.lvlOf(s)>=2).length;
 E.cityCan = (c,def)=>{
   if(c.bld.some(b=>b.n===def.n)) return 'مبني';
   if(def.st>E.cityStage(c)) return 'يُفتح في «'+CITY_STAGES[def.st]+'»';
   const m=def.req.filter(r=>!c.bld.some(b=>b.n===r&&b.st==='done')); if(m.length) return 'يحتاج: '+m.map(E.bn).join('، ');
-  for(const [n,p] of def.hreq){ const have=E.pctWith(c,n); if(have<p) return E.bn(n)+' في '+ar(p)+'٪ من الأحياء (الآن '+ar(have)+'٪)'; }
+  for(const [n,p] of def.hreq){ const h=E.hreqInfo(c,n,p); if(!h.ok) return E.bn(n)+' في '+ar(p)+'٪ من الأحياء — عند '+ar(h.have)+' من '+ar(h.all)+'، ينقص '+ar(h.need-h.have)+' حي'; }
   if(c.bld.some(b=>b.st==='build')) return 'المقاول مشغول بمشروع';
   if(c.fund<def.p) return 'ينقص الصندوق '+fmt(def.p-c.fund);
   return '';
