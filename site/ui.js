@@ -18,7 +18,13 @@ const coinSVG='<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" c
 // زر لا يمكن تنفيذه: يبقى قابلاً للضغط ويشرح السبب (data-why) بدل أن يكون مقفلاً صامتاً
 U.no=w=>w?' data-why="'+String(w).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'" aria-disabled="true"':'';
 document.addEventListener('pointerdown',e=>{ const b=e.target.closest&&e.target.closest('[data-why]'); if(b&&/^(SELECT|INPUT)$/.test(b.tagName)) e.preventDefault(); },true);
-document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-why]'); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); U.toast('⚠️ ما يمكن الآن: '+b.dataset.why,3400); },true);
+U.whyNote=(b,why)=>{ // ملاحظة ظاهرة تحت الزر نفسه + اهتزاز + تنبيه أسفل الشاشة
+  if(b.closest('#placeBar')){ const t=$('#placeTxt'); t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake'); t.style.color='#9C3A2B'; U.toast('⚠️ ما يمكن الآن: '+why,4200); return; }
+  const at=b.parentElement&&b.parentElement.matches('.tabs,.row,td')?b.parentElement:b; // في صف أزرار: الملاحظة تحت الصف
+  let n=at.previousElementSibling; if(!n||!n.classList.contains('whyNote')){ n=document.createElement('div'); n.className='whyNote'; at.insertAdjacentElement('beforebegin',n); }
+  n.innerHTML='<b>⚠️ ما يمكن الآن</b><span></span>'; n.querySelector('span').textContent=why; n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop');
+  b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); n.scrollIntoView({block:'nearest',behavior:'smooth'}); };
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-why]'); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); U.whyNote(b,b.dataset.why); },true);
 document.addEventListener('keydown',e=>{ const b=e.target.closest&&e.target.closest('[data-why]'); if(b&&b.tagName==='SELECT'){ e.preventDefault(); U.toast('⚠️ '+b.dataset.why,3400); } },true);
 U.toast=(t,ms=2600)=>{ const el=$('#toast'); el.textContent=t; el.style.display='block'; clearTimeout(U._tt); U._tt=setTimeout(()=>el.style.display='none',ms); };
 U.sheet=(title,html,after)=>{ $('#shT').textContent=title; $('#shB').innerHTML=html; $('#sheet').classList.add('on'); $('#scrim').style.display='block'; after&&after($('#shB')); };
@@ -186,7 +192,7 @@ function cropPreview(c){ const s=me(); const why=E.cropWhy(s,c.k)||((s.fields||[
   const n=(s.fields||[]).filter(f=>f.k===c.k).length;
   U.sheet(c.title,'<div class="card"><div style="font-size:72px;text-align:center">'+c.em+'</div><p style="margin:0"><b>ليش؟</b> يُحرث في أطراف الحي، وينضج كل '+(c.h===12?'١٢ ساعة':'يوم')+' '+esc(c.n)+' للمخزن: '+esc(c.prod)+'.</p>'+
     '<div class="kv"><b>السعر</b><span>'+fmt(E.PLOW)+' '+E.T('curs')+' للحقل</span><b>مدة البناء</b><span>فوري</span><b>الحصاد</b><span>كل '+(c.h===12?'١٢ ساعة (مرتين في اليوم)':'يوم')+'</span><b>يُفتح في</b><span>'+esc(E.LEVELS[c.lvl-1].n)+'</span><b>يحتاج قبله</b><span>'+c.req.map(r=>(E.has(s,r)?'✓ ':'✗ ')+esc(E.bn(r))).join('، ')+'</span><b>يفتح لك</b><span>'+(opens.length?esc(opens.join('، ')):'—')+'</span><b>عندك</b><span>'+ar(n)+' حقل</span><b>المكان</b><span>مربعان × مربعان في أطراف الحي</span></div>'+
-    (why?'<p class="tag t-stop" style="align-self:flex-start">'+esc(why)+'</p>':'')+'<button class="b-cu" id="doC"'+U.no(why)+' style="min-height:52px">اختر المربعات واحرث</button></div>', b=>{
+    (why?'<div class="whyNote"><b>⚠️ ما يمكن الآن</b><span>'+esc(why)+'</span></div>':'')+'<button class="b-cu" id="doC"'+U.no(why)+' style="min-height:52px">اختر المربعات واحرث</button></div>', b=>{
     b.querySelector('#doC').onclick=()=>{ U.close(); if(plantMode) endPlant(); fieldMode=c.k; $('#fField').classList.add('on'); fieldBanner(); }; }); }
 function bldPreview(def){
   const s=me(); const why=E.canBuild(s,def); const opens=E.D.hay.filter(h=>h.req.includes(def.n)).map(h=>E.bn(h.n)).concat(E.CROPS.filter(c=>c.req.includes(def.n)).map(c=>c.title));
@@ -195,7 +201,7 @@ function bldPreview(def){
     '<div class="kv"><b>السعر</b><span>'+fmt(def.p)+' '+E.T('curs')+'</span><b>مدة البناء</b><span>'+E.dur(E.buildTime(s,def))+(E.buildTime(s,def)<def.h*E.HOUR?' (بدل '+E.dur(def.h*E.HOUR)+')':'')+'</span><b>نقاط المستوى</b><span>+'+ar(def.pts)+'</span>'+
     '<b>الدخل اليومي</b><span>'+(def.inc?ar(def.inc)+' '+E.T('curs')+(E.SHOPS.includes(def.n)&&!E.has(s,'بيوت')?' (نصفه حتى تُبنى البيوت)':''):'لا دخل — يفتح لك ما بعده')+'</span><b>يحتاج قبله</b><span>'+(def.req.length?def.req.map(r=>(E.has(s,r)?'✓ ':'✗ ')+esc(E.bn(r))).join('، '):'لا شيء')+'</span>'+
     '<b>يفتح لك</b><span>'+(opens.length?esc(opens.join('، ')):'—')+'</span><b>المكان</b><span>'+(def.sz?(def.sz===2?'مربعان × مربعان':'مربع واحد')+(E.isAgri(def.n)?' — داخل الحي أو في أطرافه':''):(def.n==='مصنع مياه'?'مكان البئر المهجور عند النهر، وأنبوبه يصل الحي':'حول الحي كله (على الطريق المحيط)'))+'</span></div>'+
-    (why?'<p class="tag t-stop" style="align-self:flex-start">'+esc(why)+'</p>':'')+
+    (why?'<div class="whyNote"><b>⚠️ ما يمكن الآن</b><span>'+esc(why)+'</span></div>':'')+
     '<button class="b-cu" id="doB"'+U.no(why)+' style="min-height:52px">'+(def.sz?'اختر المكان وابنِ':'ابنِ الآن')+'</button></div>', b=>{
       b.querySelector('#doB').onclick=()=>{ const blk=E.canAct(s); if(blk) return U.toast(blk); if(!def.sz){ const w=E.startBuild(s,def); if(w) return U.toast(w); U.close(); U.toast('بدأ البنّاء: '+E.bn(def.n)); E.save(); render(); return; } U.close(); startPlace(def); }; });
 }
@@ -205,7 +211,7 @@ $('#fBuild').onclick=()=>{ if(tab==='city'&&aminMode) return cityBuildMenu(); bu
 function startPlace(def,mv){ if(plantMode) endPlant(); if(fieldMode) endField(); const s=me(); const f=E.freeSpot(s,def.sz,def.n)||[0,0]; const why=E.whyNot(s,f[0],f[1],def.sz,mv,def.n); R.setGhost({def,sz:def.sz,x:f[0],y:f[1],ok:!why,why,move:mv}); updPlace();
   $('#placeBar').style.display='flex'; $('#fBuild').style.display='none'; $('#banner').style.display='block'; $('#banner').textContent=mv?'اختر المكان الجديد للمبنى ثم اضغط ✓':'اضغط على الأرض لتختار مكان '+E.bn(def.n); }
 function placeAt(x,y){ const g=R.ghost(); if(!g) return; g.x=x; g.y=y; g.why=E.whyNot(me(),x,y,g.sz,g.move,g.def.n); g.ok=!g.why; updPlace(); }
-function updPlace(){ const g=R.ghost(); $('#placeTxt').textContent=g.ok?(g.move?'نقل '+E.bn(g.def.n):E.bn(g.def.n)+' — '+fmt(g.def.p)):(g.why||'المكان مشغول'); const po=$('#placeOk'); if(g.ok){ delete po.dataset.why; po.removeAttribute('aria-disabled'); } else { po.dataset.why=g.why||'المكان مشغول'; po.setAttribute('aria-disabled','true'); } }
+function updPlace(){ const g=R.ghost(); $('#placeTxt').textContent=g.ok?(g.move?'نقل '+E.bn(g.def.n):E.bn(g.def.n)+' — '+fmt(g.def.p)):(g.why||'المكان مشغول'); const po=$('#placeOk'); $('#placeTxt').style.color=g.ok?'':'#9C3A2B'; if(g.ok){ delete po.dataset.why; po.removeAttribute('aria-disabled'); } else { po.dataset.why=g.why||'المكان مشغول'; po.setAttribute('aria-disabled','true'); } }
 function cancelPlace(){ R.setGhost(null); $('#placeBar').style.display='none'; $('#banner').style.display='none'; moveMode=false; }
 $('#placeNo').onclick=()=>{ cancelPlace(); render(); };
 $('#placeOk').onclick=()=>{ const g=R.ghost(), s=me(); let w;
