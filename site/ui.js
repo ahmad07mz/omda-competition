@@ -26,7 +26,8 @@ let tab='hay', visit=null, aminMode=false, moveMode=false, plantMode=null;
 const NAV=[['hay','grid','حيّي'],['city','city','المدينة'],['chal','word','التحدي'],['rank','trophy','الترتيب'],['me','user','حسابي']];
 $('#nav').innerHTML=NAV.map(([k,i,n])=>'<button data-tab="'+k+'">'+ic(i)+'<span>'+n+'</span></button>').join('');
 $('#nav').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.tab); };
-function go(t){ tab=t; visit=null; if(t!=='city') aminMode=false; cancelPlace(); U.close(); render(); }
+let cityNewsUntil=0;
+function go(t){ if(t==='city'&&tab!=='city') cityNewsUntil=Date.now()+9000; tab=t; visit=null; if(t!=='city') aminMode=false; cancelPlace(); U.close(); render(); }
 U.go=go;
 $('#hudMk').innerHTML=markHTML(); $('#loginMk').innerHTML=markHTML(); $('#coinI').innerHTML=coinSVG;
 
@@ -230,6 +231,15 @@ function cityOverlay(v,c){
   const det=[E.CITY_STAGES[st]+(S().coty===c.id?' · '+E.T('coty'):''), esc(E.T('amin'))+': '+(amin?'حي '+ar(amin.hay):'لم يُنتخب بعد'), cur?'المقاول يبني '+esc(E.bn(cur.n))+' — '+E.dur(cur.t1-E.now()):'المقاول فاضي', 'المباني '+ar(prog)+(st<4?' — المرحلة التالية عند '+ar(nextAt):''), c.bld.some(b=>b.n==='مطار')?'':'✈️ باقي على المطار: '+ar(D_remaining(c))+' مبنى'].filter(Boolean);
   box.innerHTML='<button class="cMini" id="cMini"><b>مدينة '+esc(c.name)+'</b> · 💰 '+fmt(c.fund)+' <span class="muted">'+(cityOpen?'▴':'▾')+'</span></button>'+(cityOpen?'<div class="cDet">'+det.map(x=>'<div>'+x+'</div>').join('')+'</div>':'');
   box.querySelector('#cMini').onclick=()=>{ cityOpen=!cityOpen; render(); };
+  // آخر التطورات: بطاقة قصيرة عند دخول المدينة تختفي وحدها
+  if(Date.now()<cityNewsUntil){ const now=E.now(), D2=2*E.DAY; const it=[];
+    if(cur) it.push('🏗️ المقاول يبني '+esc(E.bn(cur.n))+' — باقي '+E.dur(cur.t1-now));
+    c.bld.filter(b=>b.st==='done'&&b.t1>now-D2).slice(-2).forEach(b=>it.push('✨ اكتمل '+esc(E.bn(b.n))));
+    const bh=E.cityHoods(c).filter(h=>h.bld.some(b=>b.st==='build')).length; if(bh) it.push('🔨 '+ar(bh)+' من '+ar(E.cityHoods(c).length)+' أحياء تبني الآن');
+    S().news.filter(n=>n.city===c.id&&n.t>now-D2).slice(0,2).forEach(n=>it.push('📣 '+esc(n.txt)));
+    const nx=E.D.city.filter(d=>d.sz&&!c.bld.some(b=>b.n===d.n)).sort((a,b)=>(a.st-b.st)||(a.p-b.p))[0]; if(nx) it.push('🎯 المشروع القادم: '+esc(E.bn(nx.n))+' — الصندوق '+fmt(c.fund)+' من '+fmt(nx.p));
+    if(it.length){ const card=document.createElement('div'); card.className='cNews'; card.innerHTML='<b>آخر التطورات</b><button class="cX">×</button>'+it.slice(0,5).map(x=>'<div>'+x+'</div>').join(''); box.appendChild(card);
+      card.querySelector('.cX').onclick=()=>{ cityNewsUntil=0; card.remove(); }; setTimeout(()=>{ card.style.opacity='0'; setTimeout(()=>card.remove(),400); },Math.max(0,cityNewsUntil-Date.now())); } }
   const act=document.createElement('div'); act.className='cityTop'; act.style.top='auto'; act.style.bottom='14px'; act.style.justifyContent='center'; act.classList.add('cAct'); v.appendChild(act);
   let ah='';
   if(c.vote){ const voted=c.vote.voted[s.id]; ah+='<button class="b-cu" id="cVote">'+(voted?'✓ صوّتّ — النتيجة بعد '+E.dur(c.vote.close-E.now()):'🗳️ صوّت لأمين المدينة')+'</button>'; }
