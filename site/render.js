@@ -419,7 +419,7 @@ function edgeBand(GG){ const g=new T.Group(); const a=-6, b=GG+6, wm=mtex('wood'
 function farmSurround(r,a,b,seed,k=1,wet=2,s=null){ SUR=[]; const g=new T.Group(); const L=b-a;
   const rx=a-3.4*k; g.add(river(rx,a-16*k,b+16*k,1.6*k,.8*k,seed%7+1,a+L*.5,wet));
   // ممر ترابي من الطريق المحيط إلى الجسر (لا يمر تحت مزارع الأطراف)
-  { const z=a+L*.5, x1=s?-1.3:a, occ=s?E.occupied(s):{}; if(s) (s.fields||[]).forEach(f=>occ[f.x+','+f.y]=1); for(let x=rx+1;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(z)]) continue; const pth=Box(.52,.012,.5*k,mtex('path',TX.path()),x+.25,0,z); pth.castShadow=false; g.add(pth); }
+  { const z=a+L*.5, x1=s?-1.3:a, occ=s?E.occupied(s):{}; if(s) (s.fields||[]).forEach(f=>{ for(let i=0;i<E.fsz(f);i++)for(let j=0;j<E.fsz(f);j++) occ[(f.x+i)+','+(f.y+j)]=1; }); for(let x=rx+1;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(z)]) continue; const pth=Box(.52,.012,.5*k,mtex('path',TX.path()),x+.25,0,z); pth.castShadow=false; g.add(pth); }
     // قناة الماء من النهر إلى الحي بعد «شبكة مياه»
     if(wet>=2&&s){ const cz=z+.55; for(let x=rx+.6;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(cz)]) continue; g.add(Box(.52,.03,.22,mtex('water',TX.water(),{color:'#BFE8FF'}),x+.25,0,cz),Box(.52,.05,.04,mat('#B9B2A6'),x+.25,0,cz-.13),Box(.52,.05,.04,mat('#B9B2A6'),x+.25,0,cz+.13)); } } }
   g.add(forest(a-1*k,a-11*k,b+1*k,a-3.2*k,Math.round(110*k*.9),k,seed));
@@ -439,13 +439,17 @@ function island(x0,x1,topMat){ // مرج أخضر ممتد حتى الأفق (ب
 function rose(seed=0){ const g=new T.Group(); g.add(Sph(.075,mat('#3E8E2E'),0,.07,0,1.2,.8,1.2)); const cs=['#E8263A','#FF6B8A','#E8263A','#FFFFFF']; const c=cs[seed%4];
   for(let i=0;i<5;i++){ const a=i/5*6.28+seed; g.add(Sph(.026,mat(c),Math.cos(a)*.055,.12+(i%2)*.02,Math.sin(a)*.055)); } return g; }
 // حقل الأطراف: تربة محروثة ومحصول يكبر حتى ينضج (قمح، خضار، فواكه، برسيم)
-function cropTile(f,i,live=true){ const g=new T.Group(); const soil=Box(.94,.05,.94,mtex('tilled',TX.tilled()),.5,0,.5); soil.castShadow=false; g.add(soil); const cg=new T.Group(); g.add(cg); const r=E.rng(i*31+7);
-  if(f.k==='wheat'){ const gm=mat('#E8C14A'), sm=mat('#C9A23A'); for(let a=0;a<4;a++) for(let b=0;b<4;b++){ const x=.17+a*.22+(r()-.5)*.05, z=.17+b*.22+(r()-.5)*.05; cg.add(Cyl(.012,.014,.32,sm,x,.05,z,5),Sph(.03,gm,x,.39,z,.8,1.6,.8,6)); } }
-  else if(f.k==='veg'){ for(let a=0;a<3;a++) for(let b=0;b<4;b++){ const x=.2+a*.3, z=.15+b*.23; cg.add(Sph(.07,mat(['#4FA83A','#5DB040','#3F8F35'][(a+b)%3]),x,.06,z,1,.7,1,7)); if((a+b)%2) cg.add(Sph(.035,mat('#F28C28'),x+.05,.05,z,1,1,1,6)); } }
-  else if(f.k==='fruit'){ for(const [x,z] of [[.27,.27],[.73,.73],[.27,.73],[.73,.27]]){ cg.add(Cyl(.025,.03,.22,mat('#8A5A35'),x,.05,z,6),Sph(.15,mat('#4FA83A'),x,.34,z,1,.85,1,8)); for(let q=0;q<3;q++){ const a=q*2.1+r(); cg.add(Sph(.032,mat(i%2?'#E8463A':'#F2A33A'),x+Math.cos(a)*.12,.34+(q-1)*.05,z+Math.sin(a)*.12,1,1,1,6)); } } }
-  else { for(let a=0;a<4;a++) for(let b=0;b<4;b++) cg.add(Sph(.075,mat(['#6CC04A','#5DB040'][(a+b)%2]),.14+a*.24,.05,.14+b*.24,1,.6,1,6)); }
-  const spr=live?signSprite(E.CROPS.find(c=>c.k===f.k).em,'#2F6B57','#FFF6E2',.22):null; if(spr){ spr.position.set(.5,.75,.5); spr.visible=false; g.add(spr); }
-  const upd=()=>{ const k=E.fieldRipe(f); cg.scale.set(.6+.4*k,.15+.85*k,.6+.4*k); cg.position.set(.5*(1-(.6+.4*k)),0,.5*(1-(.6+.4*k))); if(spr) spr.visible=k>=1; };
+function cropTile(f,i,live=true){ const g=new T.Group(); const z=E.fsz(f); const soil=Box(z-.06,.05,z-.06,mtex('tilled',TX.tilled()),z/2,0,z/2); soil.castShadow=false; g.add(soil);
+  // حافة ترابية حول الحقل
+  for(const [x,zz,w,d] of [[z/2,.02,z,.05],[z/2,z-.02,z,.05],[.02,z/2,.05,z],[z-.02,z/2,.05,z]]) g.add(Box(w,.07,d,mat('#9A6B3F'),x,0,zz));
+  const cells=[]; const r=E.rng(i*31+7);
+  for(let ci=0;ci<z;ci++) for(let cj=0;cj<z;cj++){ const cg=new T.Group(); cg.position.set(ci+.5,0,cj+.5); g.add(cg); cells.push(cg); const P=(x,zz)=>[x-.5,zz-.5];
+    if(f.k==='wheat'){ const gm=mat('#E8C14A'), sm=mat('#C9A23A'); for(let a=0;a<4;a++) for(let b=0;b<4;b++){ const [x,zz]=P(.17+a*.22+(r()-.5)*.05,.17+b*.22+(r()-.5)*.05); cg.add(Cyl(.012,.014,.32,sm,x,.05,zz,5),Sph(.03,gm,x,.39,zz,.8,1.6,.8,6)); } }
+    else if(f.k==='veg'){ for(let a=0;a<3;a++) for(let b=0;b<4;b++){ const [x,zz]=P(.2+a*.3,.15+b*.23); cg.add(Sph(.07,mat(['#4FA83A','#5DB040','#3F8F35'][(a+b)%3]),x,.06,zz,1,.7,1,7)); if((a+b)%2) cg.add(Sph(.035,mat('#F28C28'),x+.05,.05,zz,1,1,1,6)); } }
+    else if(f.k==='fruit'){ const [x,zz]=[0,0]; cg.add(Cyl(.035,.045,.3,mat('#8A5A35'),x,.05,zz,6),Sph(.26,mat('#4FA83A'),x,.45,zz,1,.85,1,9)); for(let q=0;q<6;q++){ const a=q*1.05+r(); cg.add(Sph(.04,mat((i+ci+cj)%2?'#E8463A':'#F2A33A'),x+Math.cos(a)*.22,.45+((q%3)-1)*.08,zz+Math.sin(a)*.22,1,1,1,6)); } }
+    else { for(let a=0;a<4;a++) for(let b=0;b<4;b++){ const [x,zz]=P(.14+a*.24,.14+b*.24); cg.add(Sph(.075,mat(['#6CC04A','#5DB040'][(a+b)%2]),x,.05,zz,1,.6,1,6)); } } }
+  const spr=live?signSprite(E.CROPS.find(c=>c.k===f.k).em,'#2F6B57','#FFF6E2',.3):null; if(spr){ spr.position.set(z/2,.95,z/2); spr.visible=false; g.add(spr); }
+  const upd=()=>{ const k=E.fieldRipe(f); for(const cg of cells) cg.scale.set(.6+.4*k,.15+.85*k,.6+.4*k); if(spr) spr.visible=k>=1; };
   upd(); if(live){ g.userData.anim=t=>{ if(((t/500)|0)%2===0) upd(); }; g.userData.pick={kind:'field',f}; }
   g.position.set(f.x,0,f.y); return g; }
 function plantObj(k,i){ if(k==='rose'){ const r=rose(i); r.scale.setScalar(1.7); return r; } if(k==='tree'){ const t=tree(.75,'#4FA83A',i%3===0); return t; } if(k==='palm') return palm(.7); const f=flowers(i); f.scale.setScalar(1.6); return f; }
@@ -581,7 +585,7 @@ function hoodMini(s,size,padC=1.1,detail=false){ LOD=detail?1:.35; const g=new T
   const stM=paved?mtex('asphalt',TX.asphalt()):mtex('path',TX.path()); E.streetLines(Gs).forEach(Ln=>{ inner.add(Box(.96,.08,Gs,stM,Ln+.5,0,Gs/2),Box(Gs,.08,.96,stM,Gs/2,0,Ln+.5)); });
   const fc=E.has(s,'سور الحي')?mat('#FFFFFF'):mat('#FFF6E2'); for(const [x,z,w,d] of [[Gs/2,-.1,Gs+.2,.06],[Gs/2,Gs+.1,Gs+.2,.06],[-.1,Gs/2,.06,Gs+.2],[Gs+.1,Gs/2,.06,Gs+.2]]) inner.add(Box(w,.25,d,fc,x,0,z));
   for(const b of s.bld){ if(!b.sz) continue; const outside=b.x<0||b.y<0||b.x+b.sz>Gs||b.y+b.sz>Gs; if(outside&&(!detail||b.x<-o0||b.y<-o0||b.x+b.sz>Gs+o0||b.y+b.sz>Gs+o0)) continue; const m=detail?((b.st==='build'||b.st==='up')?construction(b.sz,false):model(b.n,b.sz,{})):miniProxy(b); m.position.set(b.x,.06,b.y); inner.add(m); }
-  (s.fields||[]).forEach((f,i)=>{ if(f.x<-o0||f.y<-o0||f.x>Gs+o0-1||f.y>Gs+o0-1) return; const o=cropTile(f,i,false); o.position.y=.06; inner.add(o); });
+  (s.fields||[]).forEach((f,i)=>{ if(f.x<-o0||f.y<-o0||f.x+E.fsz(f)>Gs+o0||f.y+E.fsz(f)>Gs+o0) return; const o=cropTile(f,i,false); o.position.y=.06; inner.add(o); });
   decoOf(s).forEach((d,i)=>{ if(i%2&&!detail) return; const o=plantObj(d.k,i); o.position.set(d.x,.06,d.y); inner.add(o); });
   if(pad>1.5) inner.add(marginFarm(s,!detail));
   if(!s.bld.some(b=>b.sz)){ const rk=rock(4); rk.position.set(Gs/2,.06,Gs/2); inner.add(rk); }
