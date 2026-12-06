@@ -463,7 +463,7 @@ function waterPipe(wx,wz,rd){ const g=new T.Group(), sp=new T.Group(), pm=mat('#
   const t=signSprite('💧 خط مياه المدينة','#2F7FB8','#FFFFFF',.16); t.position.set(wv-2.2,.55,zp+.25); sp.add(t);
   sp.add(mergeStatic(g)); return sp; }
 function farmSurround(r,a,b,seed,k=1,wet=2,s=null){ SUR=[]; const g=new T.Group(); const L=b-a;
-  const rx=a-3.4*k, rv=river(rx,a-16*k,b+16*k,1.6*k,.8*k,seed%7+1,a+L*.5,wet,!!(s&&E.has(s,'طرق'))); g.add(rv);
+  const rx=a-3.4*k, rv=river(rx,a-16*k,b+16*k,1.6*k,.8*k,seed%7+1,a+L*.5,wet,false); /* الجسر الخشبي الأصلي يبقى دائماً */ g.add(rv);
   // موقع البئر المهجور على ضفة النهر القريبة من الحي (يصير «مصنع مياه»)
   if(s){ const wz=a+L*.5+3.2*k, wx=rv.userData.fx(wz)+1.6*k+.75; g.userData.wsite=[wx,wz]; SUR.push([wx-1,wx+1,wz-1,wz+1]); }
   // طريق الحي إلى المدينة: من الطريق المحيط، فوق الجسر، ثم عبر الغابة غرباً حتى المدينة (لا يمر تحت مزارع الأطراف)
