@@ -169,10 +169,10 @@ E.inLaunch = s=>S.set.launchDays>0 && S.t - s.joined < S.set.launchDays*DAY;
 E.buildTime = (s,def)=>{ let f=1; if(E.inLaunch(s)) f=Math.min(f,1-S.set.launchCut/100); if(s.helps.speed && s.helps.speed.until>S.t) f=Math.min(f,0.5); return def.h*HOUR*f; };
 E.priceOf = (s,def)=>def.p;
 E.canBuild = (s,def)=>{
-  if(E.hasAny(s,def.n)) return 'مبني';
+  if(E.hasAny(s,def.n)) return 'مبني من قبل';
   if(def.lvl-1>E.lvlOf(s)) return 'يُفتح في '+LEVELS[def.lvl-1].n;
-  const m=E.reqMissing(s,def); if(m.length) return 'يحتاج: '+m.map(E.bn).join('، ');
-  if(E.busy(s)>=E.builders(s)) return 'كل البنّائين مشغولون';
+  const m=E.reqMissing(s,def); if(m.length) return 'ابنِ أولاً: '+m.map(E.bn).join('، ');
+  if(E.busy(s)>=E.builders(s)) return 'كل البنّائين مشغولون — انتظر حتى ينتهي أحدهم، أو استعمل «البنّاء الإضافي» من المساعدات';
   if(s.bal<def.p) return 'ينقصك '+fmt(def.p-s.bal)+' '+E.T('cur');
   return '';
 };
@@ -199,8 +199,8 @@ E.edgeFollow = s=>{ const G=E.grid(s); for(const b of s.bld){ if(b.rx!=null) b.x
 // تطوير المباني الزراعية وتكبيرها (مرتان): كل تطوير يكبّرها مربعاً ويزيد دخلها نصف دخلها الأصلي
 E.upCost = b=>Math.round(HAYN[b.n].p*((b.up||0)?1:.6));
 E.upSpot = (s,b)=>{ const nz=b.sz+1; for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]) if(!E.whyNot(s,b.x+dx,b.y+dy,nz,b,b.n)) return [b.x+dx,b.y+dy]; return null; };
-E.canUp = (s,b)=>{ if(!E.isAgri(b.n)) return 'التطوير للمباني الزراعية فقط'; if(b.st!=='done') return 'المبنى غير جاهز'; if((b.up||0)>=2) return 'وصل أعلى تطوير';
-  if(E.busy(s)>=E.builders(s)) return 'كل البنّائين مشغولون'; if(s.bal<E.upCost(b)) return 'التطوير يكلّف '+fmt(E.upCost(b))+' — رصيدك لا يكفي'; if(!E.upSpot(s,b)) return 'لا مساحة لتكبيره هنا — انقله لمكان أوسع أو لأطراف الحي'; return ''; };
+E.canUp = (s,b)=>{ if(!E.isAgri(b.n)) return 'التطوير للمباني الزراعية فقط'; if(b.st!=='done') return 'المبنى لم يكتمل بعد — انتظر انتهاء البناء'; if((b.up||0)>=2) return 'وصل أعلى تطوير';
+  if(E.busy(s)>=E.builders(s)) return 'كل البنّائين مشغولون — انتظر حتى ينتهي أحدهم، أو استعمل «البنّاء الإضافي» من المساعدات'; if(s.bal<E.upCost(b)) return 'التطوير يكلّف '+fmt(E.upCost(b))+' — رصيدك لا يكفي'; if(!E.upSpot(s,b)) return 'لا مساحة لتكبيره هنا — انقله لمكان أوسع أو لأطراف الحي'; return ''; };
 E.upgrade = (s,b)=>{ const w=E.canUp(s,b); if(w) return w; const p=E.upSpot(s,b); s.bal-=E.upCost(b); b.x=p[0]; b.y=p[1]; b.sz++; b.up=(b.up||0)+1; E.edgeMark(s,b); E.clearDeco(s,b.x,b.y,b.sz);
   b.st='up'; b.t0=S.t; b.t1=S.t+HAYN[b.n].h*HOUR*.6; return ''; };
 // تخطيط المدينة: المدينة في الوسط وأحياؤها حولها في غابة، ولكل حي طريق منها. الحلقة الأولى ٥ أحياء،
@@ -248,15 +248,15 @@ E.levelCheck = s=>{
 // ---------- الزرع الحر (ديكور فقط بلا أثر على الأرقام): يوزّعه العمدة حيث يشاء ----------
 E.PLANTS = [ {k:'rose',n:'ورد',em:'🌹',by:'مشتل',q:12}, {k:'tree',n:'شجرة',em:'🌳',by:'شجر',q:10}, {k:'flower',n:'زهور',em:'🌼',by:'زخرفة الطرق',q:16}, {k:'palm',n:'نخلة',em:'🌴',by:'حديقة الحي',q:6} ];
 E.plantLeft = (s,k)=>{ const p=E.PLANTS.find(x=>x.k===k); if(!p||!E.has(s,p.by)) return 0; return p.q-(s.deco||[]).filter(d=>d.k===k).length; };
-E.plantSpot = (s,x,y)=>{ const G=E.grid(s); if(x<0||y<0||x>=G||y>=G) return 'خارج الأرض'; const cx=Math.floor(x), cy=Math.floor(y);
+E.plantSpot = (s,x,y)=>{ const G=E.grid(s); if(x<0||y<0||x>=G||y>=G) return 'خارج أرض حيّك'; const cx=Math.floor(x), cy=Math.floor(y);
   if(E.isStreet(s,cx,cy)) return 'لا زرع على الشارع'; if(E.occupied(s)[cx+','+cy]) return 'هنا مبنى';
   if((s.deco||[]).some(d=>Math.hypot(d.x-x,d.y-y)<.3)) return 'فيه زرع هنا'; return ''; };
-E.plant = (s,k,x,y)=>{ if(E.plantLeft(s,k)<=0) return 'خلصت الكمية'; x=Math.floor(x*2)/2+.25; y=Math.floor(y*2)/2+.25; const w=E.plantSpot(s,x,y); if(w) return w; (s.deco=s.deco||[]).push({k,x,y}); return ''; };
+E.plant = (s,k,x,y)=>{ if(E.plantLeft(s,k)<=0) return 'زرعت كل المسموح من هذه النبتة — شل نبتة لتزرع غيرها'; x=Math.floor(x*2)/2+.25; y=Math.floor(y*2)/2+.25; const w=E.plantSpot(s,x,y); if(w) return w; (s.deco=s.deco||[]).push({k,x,y}); return ''; };
 E.unplantAt = (s,x,y)=>{ const d=s.deco||[]; let bi=-1, bd=.35; d.forEach((p,i)=>{ const q=Math.hypot(p.x-x,p.y-y); if(q<bd){ bd=q; bi=i; } }); if(bi<0) return false; d.splice(bi,1); return true; };
 E.clearDeco = (s,x,y,sz)=>{ if(s.deco) s.deco=s.deco.filter(d=>!(d.x>=x&&d.x<x+sz&&d.y>=y&&d.y<y+sz)); if(s.fields) s.fields=s.fields.filter(f=>{ const z=E.fsz(f); return f.x+z<=x||f.x>=x+sz||f.y+z<=y||f.y>=y+sz; }); };
 E.startMove = (s,b,x,y)=>{
-  if(b.st!=='done') return 'المبنى غير جاهز للنقل';
-  if(E.moving(s)>=S.set.movers) return 'فريق النقل مشغول بمبنيين';
+  if(b.st!=='done') return 'لا يُنقل المبنى وهو يُبنى أو يُطوَّر — انتظر اكتماله';
+  if(E.moving(s)>=S.set.movers) return 'فريق النقل مشغول بمبنيين — انتظر حتى ينتهي أحدهما';
   { const w=E.whyNot(s,x,y,b.sz,b,b.n); if(w) return w; }
   const def=HAYN[b.n]; const cost=Math.max(5,Math.round(def.p*S.set.moveCost/100));
   if(s.bal<cost) return 'النقل يكلّف '+fmt(cost)+' — رصيدك لا يكفي';
@@ -267,7 +267,7 @@ E.startMove = (s,b,x,y)=>{
 E.CROPS = [ {k:'wheat',n:'قمح',title:'حقل قمح',em:'🌾',h:24,lvl:3,req:['مزرعة'],prod:'قمح للمخبز والمدينة'}, {k:'veg',n:'خضار',title:'حقل خضار',em:'🥕',h:12,lvl:3,req:['مزرعة'],prod:'خضار لمحل الفواكه والمدينة'}, {k:'fruit',n:'فواكه',title:'بستان فواكه',em:'🍎',h:24,lvl:1,req:['مشتل'],prod:'فواكه لمحل الفواكه والمدينة'}, {k:'fodder',n:'برسيم (علف)',title:'حقل برسيم',em:'🌿',h:12,lvl:3,req:['مزرعة'],prod:'علف للحظائر'} ];
 E.CROPN = Object.fromEntries(E.CROPS.map(c=>[c.title,c]));
 E.PLOW = 3; E.STORE_MAX = 30;
-E.cropWhy = (s,k)=>{ const c=E.CROPS.find(x=>x.k===k); if(!c) return '؟'; if(c.lvl-1>E.lvlOf(s)) return 'يُفتح في '+LEVELS[c.lvl-1].n; const m=c.req.filter(r=>!E.has(s,r)); return m.length?'يحتاج: '+m.map(E.bn).join('، '):''; };
+E.cropWhy = (s,k)=>{ const c=E.CROPS.find(x=>x.k===k); if(!c) return '؟'; if(c.lvl-1>E.lvlOf(s)) return 'يُفتح في '+LEVELS[c.lvl-1].n; const m=c.req.filter(r=>!E.has(s,r)); return m.length?'ابنِ أولاً: '+m.map(E.bn).join('، '):''; };
 E.cropOpen = (s,k)=>!E.cropWhy(s,k);
 E.fieldCap = s=>s.bld.filter(b=>E.isAgri(b.n)&&(b.st==='done'||b.st==='up'||b.st==='move')).reduce((a,b)=>a+4+2*(b.up||0),0);
 // الحقل ٢×٢ مربعات (الحقول القديمة ١×١ تبقى كما هي)
@@ -392,11 +392,11 @@ E.stageInfo = c=>{ const st=E.cityStage(c), done=E.cityDone(c); if(st<1||st>=4) 
 E.cityStage = c=>{ if(!c.woke) return 0; const n=E.cityDone(c); let st=1; for(let i=2;i<=4;i++) if(n>=STAGE_AT[i]) st=i; return st; };
 E.l3Count = c=>E.cityHoods(c).filter(s=>E.lvlOf(s)>=2).length;
 E.cityCan = (c,def)=>{
-  if(c.bld.some(b=>b.n===def.n)) return 'مبني';
+  if(c.bld.some(b=>b.n===def.n)) return 'مبني من قبل';
   if(def.st>E.cityStage(c)) return 'يُفتح في «'+CITY_STAGES[def.st]+'»';
-  const m=def.req.filter(r=>!c.bld.some(b=>b.n===r&&b.st==='done')); if(m.length) return 'يحتاج: '+m.map(E.bn).join('، ');
+  const m=def.req.filter(r=>!c.bld.some(b=>b.n===r&&b.st==='done')); if(m.length) return 'تحتاج المدينة أولاً: '+m.map(E.bn).join('، ');
   for(const [n,p] of def.hreq){ const h=E.hreqInfo(c,n,p); if(!h.ok) return E.bn(n)+' في '+ar(p)+'٪ من الأحياء — عند '+ar(h.have)+' من '+ar(h.all)+'، ينقص '+ar(h.need-h.have)+' حي'; }
-  if(c.bld.some(b=>b.st==='build')) return 'المقاول مشغول بمشروع';
+  if(c.bld.some(b=>b.st==='build')) return 'المقاول مشغول بمشروع آخر — مشروع واحد في الوقت نفسه، انتظر انتهاءه';
   if(c.fund<def.p) return 'ينقص الصندوق '+fmt(def.p-c.fund);
   return '';
 };
@@ -414,7 +414,7 @@ E.cityIncomeParts = c=>{ const parts=[]; const hoods=E.cityHoods(c);
     if(I.thufri && (E.wd(E.today())===4||E.wd(E.today())===5)) v*=2; if(v) parts.push({n:b.n,v}); }
   return parts; };
 E.cityIncome = c=>E.cityIncomeParts(c).reduce((a,p)=>a+p.v,0);
-E.transfer = (s,amt)=>{ amt=Math.floor(amt); const c=S.cities[s.city]; if(!c.woke) return 'المدينة نائمة'; if(amt<1||amt>s.bal) return 'المبلغ غير صحيح';
+E.transfer = (s,amt)=>{ amt=Math.floor(amt); const c=S.cities[s.city]; if(!c.woke) return 'المدينة نائمة — تصحو حين يبلغ نصف أحيائها «حي عامر»'; if(!(amt>=1)) return 'اكتب مبلغاً دينار أو أكثر'; if(amt>s.bal) return 'رصيدك '+E.fmt(s.bal)+' فقط — لا يكفي لتحويل '+E.fmt(amt);
   s.bal-=amt; c.fund+=amt; s.xfer+=amt; s.xferRem=(s.xferRem||0)+amt; const pts=Math.floor(s.xferRem/10); s.xferRem-=pts*10; s.pts+=pts; E.levelCheck(s);
   E.news('حي '+ar(s.hay)+' حوّل '+fmt(amt)+' لصندوق المدينة',s.city); return ''; };
 
