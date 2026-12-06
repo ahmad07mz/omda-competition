@@ -400,8 +400,43 @@ E.cityCan = (c,def)=>{
   if(c.fund<def.p) return 'ينقص الصندوق '+fmt(def.p-c.fund);
   return '';
 };
-E.cityBuild = (c,def)=>{ const w=E.cityCan(c,def); if(w) return w; c.fund-=def.p; const pos=def.sz?cityFreeSpot(c,def.sz):[-1,-1];
-  c.bld.push({uid:S.seq++,n:def.n,st:'build',t0:S.t,t1:S.t+def.h*HOUR,x:pos[0],y:pos[1],sz:def.sz}); E.news('مدينة '+c.name+' بدأت بناء '+E.bn(def.n),c.id); return ''; };
+E.cityBuild = (c,def,opt={})=>{ const w=E.cityCan(c,def); if(w) return w; let lot=-1;
+  if(def.sz){ E.ensureLots(c); const free=E.freeLots(c); if(!free.length) return 'لا أرض فارغة في المدينة'; lot=free.includes(opt.lot)?opt.lot:free[0]; }
+  const col=DS.bcol.some(x=>x.k===opt.col)&&E.canColor(def.n)?opt.col:''; c.fund-=def.p; const pos=def.sz?cityFreeSpot(c,def.sz):[-1,-1];
+  const b={uid:S.seq++,n:def.n,st:'build',t0:S.t,t1:S.t+def.h*HOUR,x:pos[0],y:pos[1],sz:def.sz,lot,col}; c.bld.push(b); if(def.sz) clearDecoUnder(c,b);
+  E.news('مدينة '+c.name+' بدأت بناء '+E.bn(def.n),c.id); return ''; };
+// ---------- تصميم المدينة: يتحكم فيه أمين المدينة خلال فترته (ورقة «تصميم المدينة» في الإكسل) ----------
+const DS=D.design; E.DS=DS;
+E.isAminOf = (c,s)=>!!c&&!!s&&c.amin===s.id;
+const notAmin = (c,s)=>c.amin==null?'لا يوجد أمين للمدينة الآن — التصميم بيد الأمين بعد انتخابه':(c.amin!==s.id?'التصميم لأمين المدينة وحده خلال فترته':'');
+E.design = c=>{ c.design=c.design||{}; DS.styles.forEach(st=>{ if(!st.opts.some(o=>o.k===c.design[st.k])) c.design[st.k]=st.opts[0].k; }); return c.design; };
+E.dOpt = (c,k)=>{ const st=DS.styles.find(x=>x.k===k); const v=E.design(c)[k]; return st.opts.find(o=>o.k===v)||st.opts[0]; };
+E.setStyle = (c,s,k,v)=>{ const w=notAmin(c,s); if(w) return w; const st=DS.styles.find(x=>x.k===k), o=st&&st.opts.find(x=>x.k===v); if(!o) return 'خيار غير معروف';
+  if(E.design(c)[k]===v) return ''; c.design[k]=v; c.design.theme=null; c.design.set=true; E.news('🎨 أمين مدينة '+c.name+' غيّر '+st.n+' إلى «'+o.n+'»',c.id); return ''; };
+E.setTheme = (c,s,k)=>{ const w=notAmin(c,s); if(w) return w; const t=DS.themes.find(x=>x.k===k); if(!t) return 'قالب غير معروف';
+  Object.assign(E.design(c),t.v,{theme:k,set:true}); E.news('🎨 أمين مدينة '+c.name+' طبّق قالب «'+t.n+'» على المدينة',c.id); return ''; };
+// أراضي المشاريع: لكل مبنى ذي مساحة أرض (b.lot)، والقديم يأخذ الأراضي بالترتيب
+E.ensureLots = c=>{ const used=new Set(c.bld.filter(b=>b.sz&&b.lot>=0).map(b=>b.lot)); let i=0; c.bld.forEach(b=>{ if(!b.sz||b.lot>=0) return; while(used.has(i)) i++; b.lot=i; used.add(i); }); };
+E.freeLots = c=>{ E.ensureLots(c); const n=E.cityLayout(c).lots.length, used=new Set(c.bld.filter(b=>b.sz).map(b=>b.lot)); const out=[]; for(let i=0;i<n;i++) if(!used.has(i)) out.push(i); return out; };
+E.footprint = (c,b)=>{ const L=E.cityLayout(c).lots[b.lot]; if(!L) return null; const off=(3-b.sz)/2; return [L[0]+off,L[1]+off,L[0]+off+b.sz,L[1]+off+b.sz]; };
+function clearDecoUnder(c,b){ const f=E.footprint(c,b); if(!f||!c.deco) return; const n=c.deco.length; c.deco=c.deco.filter(d=>!(d.x>f[0]-.15&&d.x<f[2]+.15&&d.z>f[1]-.15&&d.z<f[3]+.15)); if(c.deco.length<n) E.news('أُزيلت '+ar(n-c.deco.length)+' قطعة زينة من أرض مبنى '+E.bn(b.n)+' الجديد',c.id); }
+const NOCOL=['سلل مهملات','صناديق بريد','لوحة إعلانات','نافورة','منتزهات','ملاعب','كورنيش البحر','ميناء الصيد','ملاهي','مطار'];
+E.canColor = n=>!NOCOL.includes(n)&&!!(E.CITYN[n]&&E.CITYN[n].sz);
+E.moveCost = (c,b)=>Math.max(5,Math.round(E.CITYN[b.n].p*DS.movePct/100));
+E.cityMove = (c,s,b,lot)=>{ const w=notAmin(c,s); if(w) return w; if(!b.sz) return 'هذا المبنى لا يحتاج أرضاً'; if(b.st!=='done') return 'انتظر اكتمال البناء ثم انقله';
+  if(!E.freeLots(c).includes(lot)) return 'هذه الأرض مشغولة — اختر أرضاً فارغة'; const k=E.moveCost(c,b); if(c.fund<k) return 'ينقص الصندوق '+E.fmt(k-c.fund)+' للنقل';
+  c.fund-=k; b.lot=lot; clearDecoUnder(c,b); E.news('📍 أمين مدينة '+c.name+' نقل '+E.bn(b.n)+' لأرض جديدة',c.id); return ''; };
+E.cityRecolor = (c,s,b,col)=>{ const w=notAmin(c,s); if(w) return w; if(!DS.bcol.some(x=>x.k===col)) return 'لون غير معروف'; if(!E.canColor(b.n)) return E.bn(b.n)+' ساحة مفتوحة بلا واجهات تُلوَّن'; if((b.col||'')===col) return '';
+  const k=b.st==='build'?0:E.moveCost(c,b); if(c.fund<k) return 'ينقص الصندوق '+E.fmt(k-c.fund)+' لتغيير اللون'; c.fund-=k; b.col=col; E.news('🎨 '+E.bn(b.n)+' في مدينة '+c.name+' بلون جديد',c.id); return ''; };
+// الزينة: قطع على أراضي المدينة فقط، تُدفع من الصندوق، بحد يزيد بالمراحل
+E.decoCap = c=>DS.cap[0]+DS.cap[1]*Math.max(1,E.cityStage(c));
+E.decoWhere = (c,x,z)=>{ const lay=E.cityLayout(c); E.ensureLots(c); const i=lay.lots.findIndex(([lx,lz])=>x>lx+.12&&x<lx+2.88&&z>lz+.12&&z<lz+2.88); if(i<0) return 'ضع الزينة داخل أرض من أراضي المدينة، لا على الطريق';
+  const b=c.bld.find(q=>q.sz&&q.lot===i); if(b){ const f=E.footprint(c,b); if(x>f[0]-.1&&x<f[2]+.1&&z>f[1]-.1&&z<f[3]+.1) return 'هنا مبنى '+E.bn(b.n)+' — ضعها حوله'; }
+  if((c.deco||[]).some(d=>Math.hypot(d.x-x,d.z-z)<.32)) return 'فيه قطعة زينة هنا'; return ''; };
+E.cityDecoAdd = (c,s,k,x,z)=>{ const w=notAmin(c,s); if(w) return w; const it=DS.deco.find(d=>d.k===k); if(!it) return 'قطعة غير معروفة'; c.deco=c.deco||[];
+  if(c.deco.length>=E.decoCap(c)) return 'بلغت حد الزينة ('+ar(E.decoCap(c))+') — يزيد ١٠ مع كل مرحلة جديدة للمدينة، أو أزل قطعة'; if(c.fund<it.p) return 'ينقص الصندوق '+E.fmt(it.p-c.fund)+' لشراء '+it.n;
+  const ww=E.decoWhere(c,x,z); if(ww) return ww; c.fund-=it.p; c.deco.push({k,x:+x.toFixed(2),z:+z.toFixed(2)}); return ''; };
+E.cityDecoDel = (c,s,x,z)=>{ if(notAmin(c,s)) return false; const i=(c.deco||[]).findIndex(d=>Math.hypot(d.x-x,d.z-z)<.3); if(i<0) return false; c.deco.splice(i,1); return true; };
 function cityFreeSpot(c,sz){ const occ={}; c.bld.filter(b=>b.sz).forEach(b=>{for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) occ[(b.x+i)+','+(b.y+j)]=1;});
   const C=[]; for(let y=0;y<=10-sz;y++)for(let x=0;x<=10-sz;x++) C.push([x,y,Math.hypot(x+sz/2-5,y+sz/2-5)]); C.sort((a,b)=>a[2]-b[2]);
   for(const [x,y] of C){ let ok=true; for(let i=0;i<sz&&ok;i++)for(let j=0;j<sz;j++) if(occ[(x+i)+','+(y+j)]) {ok=false;break;} if(ok) return [x,y]; } return [0,0]; }
@@ -467,7 +502,8 @@ function aiDay(s,r){
   E.levelCheck(s);
 }
 function aiAmin(c){ if(c.amin==null) return; const a=S.st[c.amin]; if(!a.ai) return;
-  c.fund+=c.pend; c.pend=0; const opts=D.city.filter(d=>!E.cityCan(c,d)).sort((x,y)=>x.p-y.p); if(opts.length) E.cityBuild(c,opts[0]); }
+  c.fund+=c.pend; c.pend=0; if(!E.design(c).set){ const t=DS.themes[c.id%DS.themes.length]; Object.assign(c.design,t.v,{theme:t.k,set:true}); }
+  const opts=D.city.filter(d=>!E.cityCan(c,d)).sort((x,y)=>x.p-y.p); if(opts.length){ const r=rng(c.id*41+c.bld.length*7); E.cityBuild(c,opts[0],{col:DS.bcol[1+Math.floor(r()*(DS.bcol.length-1))].k}); } }
 
 // ---------- نهاية اليوم ----------
 function endOfDay(d){ // d = اليوم المنتهي

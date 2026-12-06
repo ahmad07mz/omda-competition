@@ -34,14 +34,14 @@ U.sheet=(title,html,after)=>{ $('#shT').textContent=title; $('#shB').innerHTML=h
 U.close=()=>{ $('#sheet').classList.remove('on'); $('#scrim').style.display='none'; };
 $('#shX').onclick=U.close; $('#scrim').onclick=U.close;
 const me=()=>E.me();
-let tab='hay', visit=null, aminMode=false, moveMode=false, plantMode=null, fieldMode=null;
+let tab='hay', visit=null, aminMode=false, moveMode=false, plantMode=null, fieldMode=null, decoMode=null;
 
 // ---------- التنقّل ----------
 const NAV=[['hay','grid','حيّي'],['city','city','المدينة'],['chal','word','التحدي'],['rank','trophy','الترتيب'],['me','user','حسابي']];
 $('#nav').innerHTML=NAV.map(([k,i,n])=>'<button data-tab="'+k+'">'+ic(i)+'<span>'+n+'</span></button>').join('');
 $('#nav').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.tab); };
 let cityNewsUntil=0;
-function go(t){ watchCity=null; if(t==='city'&&tab!=='city') cityNewsUntil=Date.now()+9000; tab=t; visit=null; if(t!=='city') aminMode=false; cancelPlace(); U.close(); render(); }
+function go(t){ watchCity=null; if(decoMode) endDeco(); if(t==='city'&&tab!=='city') cityNewsUntil=Date.now()+9000; tab=t; visit=null; if(t!=='city') aminMode=false; cancelPlace(); U.close(); render(); }
 U.go=go;
 $('#hudMk').innerHTML=markHTML(); $('#loginMk').innerHTML=markHTML(); $('#coinI').innerHTML=coinSVG;
 
@@ -112,7 +112,7 @@ function render(){
   ['#fBuild','#fHelp','#fMove'].forEach(id=>$(id).style.display=(tab==='hay'&&visit==null)||(tab==='city'&&aminMode)?'flex':'none');
   $('#fHelp').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fMove').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fPlant').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fField').style.display=tab==='hay'&&visit==null?'flex':'none'; if(!(tab==='hay'&&visit==null)&&fieldMode) endField(); if(!(tab==='hay'&&visit==null)&&plantMode) endPlant();
   if(tab==='hay'){ R.setScene({type:'hay',sid:visit??S().me,own:visit==null}); }
-  else if(tab==='city'){ const c=E.city(watchCity!=null?watchCity:me().city); R.setScene({type:'city',cid:c.id}); cityOverlay(v,c); }
+  else if(tab==='city'){ const c=E.city(watchCity!=null?watchCity:me().city); R.lotNums=aminMode&&c.id===me().city; R.setScene({type:'city',cid:c.id}); cityOverlay(v,c); }
   else { const d=document.createElement('div'); d.className='view on'; v.appendChild(d); ({chal:chalView,rank:rankView,me:meView})[tab](d); }
   updCollect();
 }
@@ -148,9 +148,11 @@ function tap(x,y){
     if(h.kind==='hut'){ U.sheet('كوخ البنّائين', builderList(s)); return; }
     if(h.kind==='road'){ const inf=s.bld.filter(b=>!b.sz); U.sheet('شبكات الحي ومرافقه', inf.length?inf.map(b=>'<div class="card" style="margin-bottom:8px"><b>'+esc(E.bn(b.n))+'</b><span class="small">'+(b.st==='build'?'يُبنى — باقي '+E.dur(b.t1-E.now()):'مكتمل ✓')+'</span><span class="small muted">'+esc(E.HAYN[b.n].why)+'</span></div>').join(''):'<p class="muted">لا شبكات بعد. الطرق والأرصفة والإنارات تُبنى حول حيّك كله وتظهر على الطريق المحيط به.</p>'); return; }
   } else { // المدينة
+    if(decoMode){ const c=E.city(me().city), [gx,gz]=R.inv(x,y); if(E.cityDecoDel(c,me(),gx,gz)){ U.toast('أُزيلت القطعة'); E.save(); decoBanner(); render(); return; }
+      const w=E.cityDecoAdd(c,me(),decoMode,gx,gz); if(w) return U.toast('⚠️ ما يمكن الآن: '+w,4200); R.burst(x,y,10); E.save(); decoBanner(); render(); return; }
     if(h.kind==='need'){ needSheet(h.c,h.n); return; }
     if(h.kind==='plot'){ if(R.focusId()!==h.s.id) return R.flyHood(h.s); return hoodSheet(h.s); }
-    if(h.kind==='cbld'){ const d=E.CITYN[h.b.n]; U.sheet(E.bn(h.b.n), '<div class="card"><img src="'+R.thumb(h.b.n,h.b.sz)+'" alt="" style="max-height:120px;align-self:center"><span>'+esc(d.why)+'</span>'+(d.perk?'<span class="tag t-ok">'+esc(d.perk)+'</span>':'')+'<span class="small muted">'+(h.b.st==='build'?'يُبنى — باقي '+E.dur(h.b.t1-E.now()):'مكتمل')+'</span></div>'); }
+    if(h.kind==='cbld'){ const d=E.CITYN[h.b.n]; const cc=E.city(watchCity!=null?watchCity:me().city); if(cc.bld.includes(h.b)&&d.sz) return cityBldSheet(cc,h.b); U.sheet(E.bn(h.b.n), '<div class="card"><img src="'+R.thumb(h.b.n,h.b.sz)+'" alt="" style="max-height:120px;align-self:center"><span>'+esc(d.why)+'</span>'+(d.perk?'<span class="tag t-ok">'+esc(d.perk)+'</span>':'')+'<span class="small muted">'+(h.b.st==='build'?'يُبنى — باقي '+E.dur(h.b.t1-E.now()):'مكتمل')+'</span></div>'); }
   }
 }
 // بطاقة حي من المدينة: معلوماته وزر دخوله (التكبير وحده لا يدخل الحي)
@@ -303,13 +305,15 @@ function cityOverlay(v,c){
   const act=document.createElement('div'); act.className='cityTop'; act.style.top='auto'; act.style.bottom='14px'; act.style.justifyContent='center'; act.classList.add('cAct'); v.appendChild(act);
   let ah='';
   if(c.vote&&c.id===me().city){ const voted=c.vote.voted[s.id]; ah+='<button class="b-cu" id="cVote">'+(voted?'✓ صوّتّ — النتيجة بعد '+E.dur(c.vote.close-E.now()):'🗳️ صوّت لأمين المدينة')+'</button>'; }
-  if(aminMode&&c.id===me().city){ ah+='<button class="b-gr" id="cCol"'+U.no(c.pend?'':'ما فيه دخل للمدينة يُحصَّل الحين — يتجمّع من الكهرباء والشركات مع الوقت')+'>💰 حصّل دخل المدينة ('+fmt(c.pend)+')</button><button class="b-cu" id="cBuild">🔨 ابنِ للمدينة</button><button class="b-line" id="cMsg">✉️ رسالة لأهل المدينة</button>'; }
-  else ah+=(c.id===me().city?'<button class="b-ch" id="cXfer">حوّل لـ'+esc(E.T('fund'))+'</button>':'')+'<button class="b-line" id="cList">مباني المدينة</button>'+(c.id===me().city?'<button class="b-line" id="cOther">المدن الأخرى</button>':'<button class="b-gr" id="cBack">↩ ارجع لمدينتي</button>');
+  if(aminMode&&c.id===me().city){ ah+='<button class="b-gr" id="cCol"'+U.no(c.pend?'':'ما فيه دخل للمدينة يُحصَّل الحين — يتجمّع من الكهرباء والشركات مع الوقت')+'>💰 حصّل دخل المدينة ('+fmt(c.pend)+')</button><button class="b-cu" id="cBuild">🔨 ابنِ للمدينة</button><button class="b-ch" id="cDesign">🎨 صمّم المدينة</button><button class="b-gr" id="cDeco">🌷 زيّن</button><button class="b-line" id="cMsg">✉️ رسالة لأهل المدينة</button>'; }
+  else ah+=(c.id===me().city?'<button class="b-ch" id="cXfer">حوّل لـ'+esc(E.T('fund'))+'</button>':'')+'<button class="b-line" id="cList">مباني المدينة</button>'+(c.id===me().city?'<button class="b-line" id="cDesign">🎨 تصميم المدينة</button>':'')+(c.id===me().city?'<button class="b-line" id="cOther">المدن الأخرى</button>':'<button class="b-gr" id="cBack">↩ ارجع لمدينتي</button>');
   act.innerHTML=ah;
   const q=id=>act.querySelector(id);
   q('#cVote')&&(q('#cVote').onclick=()=>voteSheet(c));
   q('#cCol')&&(q('#cCol').onclick=()=>{ c.fund+=c.pend; U.toast('حُصّل '+fmt(c.pend)+' للصندوق'); c.pend=0; E.save(); render(); });
   q('#cBuild')&&(q('#cBuild').onclick=cityBuildMenu);
+  q('#cDesign')&&(q('#cDesign').onclick=()=>designSheet(c));
+  q('#cDeco')&&(q('#cDeco').onclick=()=>decoSheet(c));
   q('#cMsg')&&(q('#cMsg').onclick=()=>{ if(!c.bld.some(b=>b.n==='صناديق بريد'&&b.st==='done')) return U.toast('تحتاج «صناديق بريد» لترسل رسالة جماعية'); U.sheet('رسالة لأهل المدينة','<textarea id="msgT" rows="4" style="width:100%" placeholder="مثال: يا أهل النخيل، باقي ٣ أحياء على شبكة المياه — ونفتح النافورة!"></textarea><button class="b-cu" id="msgS" style="margin-top:8px">أرسل</button>',b=>b.querySelector('#msgS').onclick=()=>{ E.news('رسالة الأمين: '+b.querySelector('#msgT').value.slice(0,120),c.id); U.close(); U.toast('وصلت رسالتك لأهل المدينة'); E.save(); }); });
   q('#cXfer')&&(q('#cXfer').onclick=()=>U.sheet('حوّل لـ'+E.T('fund'),'<p class="muted" style="margin-top:0">التحويل يبني مباني المدينة التي يستفيد منها الجميع، ويحسب لك نقطة مستوى لكل ١٠ '+E.T('curs')+'. رصيدك '+fmt(me().bal)+'.</p><div class="row"><input id="xA" type="number" min="1" max="'+me().bal+'" value="10" style="width:120px"><button class="b-ch" id="xG">حوّل</button></div>',b=>b.querySelector('#xG').onclick=()=>{ const w=E.transfer(me(),+b.querySelector('#xA').value); if(w) return U.fail(w); U.toast('شكراً — وصل تحويلك للصندوق'); if(!w){ U.close(); E.save(); render(); } }));
   q('#cBack')&&(q('#cBack').onclick=()=>{ watchCity=null; render(); });
@@ -332,7 +336,42 @@ function cityList(c){ U.sheet('مباني مدينة '+c.name, stageCard(c)+stag
 function cityBuildMenu(){ const c=E.city(me().city);
   U.sheet('ابنِ لمدينة '+c.name,'<p class="small muted" style="margin-top:0">الصندوق '+fmt(c.fund)+' · مقاول واحد ومشروع واحد في الوقت نفسه · بعض المباني تشترط نسبة من أحياء المدينة.</p>'+stageCard(c)+stageGroups(c,E.D.city.filter(d=>!c.bld.some(b=>b.n===d.n)),d=>{ const why=E.cityCan(c,d);
     return '<button class="bc'+(why?' off':'')+'" data-n="'+esc(d.n)+'"><div class="im"><img src="'+R.thumb(d.n,d.sz)+'" alt=""></div><div class="tx"><span class="nm">'+esc(E.bn(d.n))+'</span><span class="rw"><span>'+fmt(d.p)+'</span><span>⏱ '+E.dur(d.h*E.HOUR)+'</span></span><span class="small muted">'+esc(d.why)+'</span><span class="why">'+esc(why)+'</span></div></button>'; }),
-    b=>b.querySelectorAll('.bc').forEach(x=>x.onclick=()=>{ const w=E.cityBuild(c,E.CITYN[x.dataset.n]); if(w) return U.fail(w); U.toast('بدأ المقاول: '+E.bn(x.dataset.n)); if(!w){ U.close(); E.save(); render(); } })); }
+    b=>b.querySelectorAll('.bc').forEach(x=>x.onclick=()=>{ const d=E.CITYN[x.dataset.n]; if(d.sz&&!E.cityCan(c,d)) return citySetup(c,d); const w=E.cityBuild(c,d); if(w) return U.fail(w); U.toast('بدأ المقاول: '+E.bn(x.dataset.n)); if(!w){ U.close(); E.save(); render(); } })); }
+// ---------- تصميم المدينة (أمين المدينة) ----------
+const amWhy=c=>c.amin==null?'لا يوجد أمين للمدينة الآن — التصميم بيد الأمين بعد انتخابه':(c.amin!==me().id?'التصميم لأمين المدينة وحده خلال فترته — '+(E.st(c.amin).name||'')+' هو الأمين الآن':'');
+function swatches(items,cur,attr,why){ return '<div class="swRow">'+items.map(o=>'<button class="sw'+(o.k===cur?' on':'')+'" data-'+attr+'="'+o.k+'"'+U.no(why)+'><i style="background:'+(o.k===''?'repeating-linear-gradient(45deg,#fff 0 6px,#e6dccd 6px 12px)':o.c)+'"></i><span>'+esc(o.n)+'</span></button>').join('')+'</div>'; }
+function designSheet(c){ const why=amWhy(c), d=E.design(c), DS=E.DS;
+  const th='<div class="swRow">'+DS.themes.map(t=>'<button class="theme'+(d.theme===t.k?' on':'')+'" data-th="'+t.k+'"'+U.no(why)+'><span class="chips">'+['walk','curb','flower'].map(k=>'<i style="background:'+DS.styles.find(x=>x.k===k).opts.find(o=>o.k===t.v[k]).c+'"></i>').join('')+'</span><b>'+esc(t.n)+'</b></button>').join('')+'</div>';
+  U.sheet('🎨 تصميم مدينة '+c.name,'<p class="muted" style="margin-top:0">'+(why?'⚠️ '+esc(why)+'. تقدر تشوف التصميم الحالي.':'أنت أمين المدينة: اختر ذوقها. الأنماط مجانية، وكل تغيير يُعلن في أخبار المدينة باسمك.')+'</p>'+
+    '<h3 class="dsH">قوالب جاهزة</h3>'+th+DS.styles.map(st=>'<h3 class="dsH">'+esc(st.n)+' <span class="small muted">— '+esc(E.dOpt(c,st.k).n)+'</span></h3>'+swatches(st.opts,d[st.k],'s-'+st.k,why)).join('')+
+    '<p class="small muted">الزينة: '+ar((c.deco||[]).length)+' من '+ar(E.decoCap(c))+' قطعة · ألوان المباني ومكانها تختارها عند «ابنِ للمدينة» أو بالضغط على المبنى.</p>', b=>{
+    b.querySelectorAll('[data-th]').forEach(x=>x.onclick=()=>{ const w=E.setTheme(c,me(),x.dataset.th); if(w) return U.fail(w); E.save(); render(); designSheet(c); });
+    DS.styles.forEach(st=>b.querySelectorAll('[data-s-'+st.k+']').forEach(x=>x.onclick=()=>{ const w=E.setStyle(c,me(),st.k,x.getAttribute('data-s-'+st.k)); if(w) return U.fail(w); E.save(); render(); designSheet(c); })); }); }
+function decoSheet(c){ const why=amWhy(c), DS=E.DS, n=(c.deco||[]).length, cap=E.decoCap(c);
+  U.sheet('🌷 زيّن المدينة','<p class="muted" style="margin-top:0">اختر قطعة ثم اضغط على أي أرض في المدينة (لا على الطريق ولا تحت مبنى). الثمن من صندوق المدينة ('+fmt(c.fund)+'). القطع '+ar(n)+' من '+ar(cap)+'.</p><div class="grid-cards">'+
+    DS.deco.map(it=>{ const w=why||(n>=cap?'بلغت حد الزينة ('+ar(cap)+') — يزيد ١٠ مع كل مرحلة، أو أزل قطعة':(c.fund<it.p?'ينقص الصندوق '+fmt(it.p-c.fund)+' لشراء '+it.n:'')); const cnt=(c.deco||[]).filter(d=>d.k===it.k).length;
+      return '<button class="bc cc'+(w?' off':'')+'" data-dk="'+it.k+'"'+U.no(w)+'><div class="im" style="font-size:42px;display:grid;place-items:center">'+it.em+'</div><div class="tx"><span class="nm">'+esc(it.n)+'</span><span class="rw"><span>'+fmt(it.p)+'</span><span>'+(cnt?'عندك '+ar(cnt):'')+'</span></span></div></button>'; }).join('')+'</div>',
+    b=>b.querySelectorAll('[data-dk]').forEach(x=>x.onclick=()=>{ decoMode=x.dataset.dk; U.close(); decoBanner(); })); }
+function decoBanner(){ const c=E.city(me().city), it=E.DS.deco.find(d=>d.k===decoMode); if(!it) return; const bn=$('#banner'); bn.style.display='block'; bn.style.cursor='pointer';
+  bn.textContent=it.em+' اضغط على أرض في المدينة لتضع «'+it.n+'» ('+ar(it.p)+' من الصندوق '+fmt(c.fund)+') · اضغط قطعة لتزيلها · القطع '+ar((c.deco||[]).length)+'/'+ar(E.decoCap(c))+' · ✓ اضغط هنا للإنهاء'; bn.onclick=endDeco; }
+function endDeco(){ decoMode=null; const bn=$('#banner'); bn.style.display='none'; bn.onclick=null; bn.style.cursor=''; }
+// خريطة أراضي المدينة لاختيار مكان المبنى
+function lotGrid(c,sel,self){ const L=E.cityLayout(c).lots; E.ensureLots(c); const xs=[...new Set(L.map(l=>l[0]))].sort((a,b)=>a-b), zs=[...new Set(L.map(l=>l[1]))].sort((a,b)=>a-b); const by={}; c.bld.filter(b=>b.sz).forEach(b=>by[b.lot]=b);
+  let h='<div class="lotGrid" style="grid-template-columns:repeat('+xs.length+',1fr)">'; zs.forEach(z=>xs.forEach(x=>{ const i=L.findIndex(l=>l[0]===x&&l[1]===z); if(i<0){ h+='<i></i>'; return; } const b=by[i];
+    if(b&&b!==self) h+='<span class="lot busy" title="'+esc(E.bn(b.n))+'">'+esc(E.bn(b.n).split(' ')[0])+'</span>'; else h+=(b&&b===self?'<span class="lot here">📍 هنا</span>':'<button class="lot'+(i===sel?' on':'')+'" data-lot="'+i+'">أرض '+ar(i+1)+'</button>'); }));
+  return h+'</div><p class="small muted" style="margin:4px 0 0">«أرض ١» الأقرب لوسط المدينة. الأرقام نفسها مكتوبة على الأراضي الفارغة في المشهد.</p>'; }
+function citySetup(c,def,lot,col){ const free=E.freeLots(c); lot=free.includes(lot)?lot:free[0]; col=col??''; const cc=E.canColor(def.n);
+  U.sheet('🔨 '+E.bn(def.n),'<p class="muted" style="margin-top:0">'+esc(def.why)+'</p>'+(cc?'<h3 class="dsH">لون الواجهات</h3>'+swatches(E.DS.bcol,col,'bc',''):'<p class="small muted">ساحة مفتوحة بلا واجهات تُلوَّن.</p>')+'<h3 class="dsH">اختر الأرض</h3>'+lotGrid(c,lot)+
+    '<button class="b-cu" id="csGo" style="min-height:52px;width:100%;margin-top:10px">🔨 ابدأ البناء — '+fmt(def.p)+' من الصندوق</button>', b=>{
+    b.querySelectorAll('[data-bc]').forEach(x=>x.onclick=()=>citySetup(c,def,lot,x.dataset.bc)); b.querySelectorAll('[data-lot]').forEach(x=>x.onclick=()=>citySetup(c,def,+x.dataset.lot,col));
+    b.querySelector('#csGo').onclick=()=>{ const w=E.cityBuild(c,def,{lot,col}); if(w) return U.fail(w); U.close(); U.toast('بدأ المقاول: '+E.bn(def.n)+' على أرض '+ar(lot+1)); E.save(); render(); }; }); }
+function cityBldSheet(c,b,mode){ const d=E.CITYN[b.n], why=amWhy(c), mine=c.id===me().city; const cost=E.moveCost(c,b);
+  let h='<div class="card"><img src="'+R.thumb(b.n,b.sz)+'" alt="" style="max-height:110px;align-self:center"><span>'+esc(d.why)+'</span>'+(d.perk?'<span class="tag t-ok">'+esc(d.perk)+'</span>':'')+'<span class="small muted">'+(b.st==='build'?'يُبنى — باقي '+E.dur(b.t1-E.now()):'مكتمل')+' · على أرض '+ar(b.lot+1)+'</span></div>';
+  if(mine){ if(E.canColor(b.n)) h+='<h3 class="dsH">لون الواجهات <span class="small muted">— '+(b.st==='build'?'مجاني أثناء البناء':fmt(cost)+' من الصندوق')+'</span></h3>'+swatches(E.DS.bcol,b.col||'','rc',why);
+    h+='<h3 class="dsH">مكان المبنى <span class="small muted">— النقل '+fmt(cost)+' من الصندوق</span></h3>'+(mode==='move'?lotGrid(c,-1,b):'<button class="b-line" id="mvL"'+U.no(why||(b.st!=='done'?'انتظر اكتمال البناء ثم انقله':(E.freeLots(c).length?'':'لا أرض فارغة في المدينة')))+'>📍 انقله لأرض أخرى</button>'); }
+  U.sheet(E.bn(b.n),h,x=>{ x.querySelectorAll('[data-rc]').forEach(q=>q.onclick=()=>{ const w=E.cityRecolor(c,me(),b,q.dataset.rc); if(w) return U.fail(w); E.save(); render(); cityBldSheet(c,b); });
+    const mv=x.querySelector('#mvL'); if(mv) mv.onclick=()=>cityBldSheet(c,b,'move');
+    x.querySelectorAll('[data-lot]').forEach(q=>q.onclick=()=>{ const w=E.cityMove(c,me(),b,+q.dataset.lot); if(w) return U.fail(w); U.toast('📍 نُقل '+E.bn(b.n)+' لأرض '+ar(+q.dataset.lot+1)); E.save(); U.close(); render(); }); }); }
 function voteSheet(c){ const s=me(), v=c.vote; if(!v) return U.toast('ما فيه تصويت مفتوح الحين');
   U.sheet('انتخاب '+E.T('amin'),'<p class="muted" style="margin-top:0">المرشحون الأكثر عملاً في أحيائهم خلال الفترة. صوتك سري، ولا تصويت للنفس. يُغلق بعد '+E.dur(v.close-E.now())+'.</p>'+v.cands.map(i=>{ const t=E.st(i); const self=i===s.id;
     return '<div class="card" style="margin-bottom:8px"><div class="row"><b class="k" style="font-size:22px">حي '+(t.hayName?esc(t.hayName)+' ':'')+ar(t.hay)+'</b><span class="tag t-wait">'+E.LEVELS[E.lvlOf(t)].n+'</span></div><span class="small">بنى '+ar(t.bld.filter(b=>b.st==='done').length)+' مبنى · حوّل للمدينة '+fmt(t.xfer)+' · '+ar(t.pts-(t.perStart??0))+' نقطة عمل في الفترة</span>'+
