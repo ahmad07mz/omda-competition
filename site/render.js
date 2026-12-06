@@ -55,8 +55,9 @@ const LAMP=lin(new T.MeshStandardMaterial({color:0xfff6d8,emissive:0xffd27a,emis
 // ---------- أدوات بناء ----------
 function sh(m){ m.castShadow=true; m.receiveShadow=true; return m; }
 function Box(w,h,d,m,x=0,y=0,z=0){ const o=sh(new T.Mesh(new T.BoxGeometry(w,h,d),m)); o.position.set(x,y+h/2,z); return o; }
-function Cyl(rt,rb,h,m,x=0,y=0,z=0,seg=16){ const o=sh(new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),m)); o.position.set(x,y+h/2,z); return o; }
-function Sph(r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1,seg=14){ const o=sh(new T.Mesh(new T.SphereGeometry(r,seg,Math.max(6,seg*.7|0)),m)); o.position.set(x,y,z); o.scale.set(sx,sy,sz); return o; }
+function Cyl(rt,rb,h,m,x=0,y=0,z=0,seg=16){ seg=Math.max(5,Math.round(seg*LOD)); const o=sh(new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),m)); o.position.set(x,y+h/2,z); return o; }
+let LOD=1; // يُخفَّض عند رسم الديكور البعيد والمصغّرات
+function Sph(r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1,seg=14){ seg=Math.max(5,Math.round(seg*LOD)); const o=sh(new T.Mesh(new T.SphereGeometry(r,seg,Math.max(4,seg*.7|0)),m)); o.position.set(x,y,z); o.scale.set(sx,sy,sz); return o; }
 function Cone(r,h,m,x=0,y=0,z=0,seg=12){ const o=sh(new T.Mesh(new T.ConeGeometry(r,h,seg),m)); o.position.set(x,y+h/2,z); return o; }
 function G(...ch){ const g=new T.Group(); ch.forEach(c=>c&&g.add(c)); return g; }
 // سقف جملوني: الحافة على طول x
@@ -153,12 +154,34 @@ A.palms=(s,o)=>{ const g=new T.Group(); g.add(Box(1.95,.03,1.95,mtex('sand',TX.s
   g.userData.crop=(t,ripe)=>ps.forEach(p=>{ const top=p.children[p.children.length-1]; top.children.forEach(ch=>{ if(ch.isMesh&&ch.geometry.type==='SphereGeometry'){ ch.visible=ripe>.4; ch.material=ripe>=1?mat('#8A3E14'):mat('#E2A93B'); } }); }); return g; };
 function fence(len,axis,col='#FFF6E2',h=.22){ const g=new T.Group(); const m=mat(col); const n=Math.round(len*6); for(let i=0;i<=n;i++){ const p=Box(.035,h,.035,m,0,0,0); if(axis==='x') p.position.x=i*len/n; else p.position.z=i*len/n; g.add(p); const cap=Cone(.028,.04,m,0,h,0,4); cap.position.copy(p.position); cap.position.y=h; g.add(cap); }
   for(const y of [h*.35,h*.75]){ const r=Box(axis==='x'?len:.02,.025,axis==='x'?.02:len,m,0,y,0); if(axis==='x') r.position.x=len/2; else r.position.z=len/2; g.add(r); } return g; }
-A.barn=(s,o)=>{ const g=new T.Group(); g.add(Box(1.95,.03,1.95,mtex('grass',TX.grass()),1,0,1)); const b=walls(.85,.5,.7,'#D8433A',mat('#D8433A',{roughness:.7})); b.position.set(.52,.28,.45); g.add(b);
-  const dr=new T.Group(); dr.add(Box(.34,.36,.02,mat('#FFF6E2'))); const x1=Box(.46,.03,.025,mat('#D8433A')); x1.rotation.z=.82; x1.position.y=.18; const x2=x1.clone(); x2.rotation.z=-.82; dr.add(x1,x2); dr.position.set(.52,.03,.81); g.add(dr);
-  const r=gable(.85,.7,.32,'#7A3A2A'); r.position.set(.52,.53,.45); g.add(r); const hb=hayBale(); hb.position.set(1.7,.03,.35); g.add(hb); [['med/barrel',.16,1.25,.2],['med/crate_open',.2,1.45,.6],['med/bucket_water',.12,1.2,.7]].forEach(([f,w,x,z])=>{ const p=AF(f,w,x,z,.03); if(p) g.add(p); }); const hb2=hayBale(); hb2.position.set(1.5,.03,.25); g.add(hb2);
-  const f1=fence(1.9,'x'); f1.position.set(.05,.03,1.93); g.add(f1); const f2=fence(1.9,'z'); f2.position.set(1.93,.03,.05); g.add(f2);
-  const animals=[]; const n=o.kind==='chick'?8:5; for(let i=0;i<n;i++){ const a=o.kind==='chick'?chick():(i%2?sheep():cow()); g.add(a); animals.push(a); }
-  g.userData.anim=t=>animals.forEach((a,i)=>{ const k=t/(o.kind==='chick'?2600:9000)+i*.37; a.position.set(1+.45*Math.sin(k*6.28+i)+.1,.03+(o.kind==='chick'?Math.abs(Math.sin(t/200+i))*.03:0),1.15+.42*Math.cos(k*4.4+i*2)); a.rotation.y=-k*6.28; }); return g; };
+// حظيرة بساحة: المبنى في الزاوية الخلفية والحيوانات تتمشى بحرية داخل السياج
+function wanderers(list,box,speed){ // list: [{o, x,y, tx,ty, wait}] داخل box=[x0,z0,x1,z1]
+  const pickT=a=>{ a.tx=box[0]+Math.random()*(box[2]-box[0]); a.ty=box[1]+Math.random()*(box[3]-box[1]); };
+  list.forEach(a=>{ a.x=box[0]+Math.random()*(box[2]-box[0]); a.y=box[1]+Math.random()*(box[3]-box[1]); pickT(a); a.wait=Math.random()*3000; a.o.position.set(a.x,0,a.y); });
+  return (t,dt=16)=>list.forEach((a,i)=>{ const o=a.o; if(a.wait>0){ a.wait-=dt; if(a.head) a.head.rotation.z=Math.sin(t/260+i)*.25-.25; return; }
+    const dx=a.tx-a.x, dy=a.ty-a.y, d=Math.hypot(dx,dy); if(d<.03){ a.wait=800+Math.random()*(a.kid?1200:4200); pickT(a); return; }
+    const st=Math.min(d,speed*(a.sp||1)*dt); a.x+=dx/d*st; a.y+=dy/d*st; o.position.set(a.x,a.hop?Math.abs(Math.sin(t/90+i))*.03:0,a.y); o.rotation.y=Math.atan2(dx,dy)-Math.PI/2; }); }
+A.barn=(s,o)=>{ const g=new T.Group(); const S3=s||3, chickK=o.kind==='chick';
+  const yard=Box(S3-.06,.03,S3-.06,mtex(chickK?'yardS':'yardG',chickK?TX.path():TX.grass(),{color:chickK?'#F0DDB4':'#B5DB86'}),S3/2,0,S3/2); yard.castShadow=false; g.add(yard);
+  // المبنى
+  const bw=chickK?1.0:1.25, bd=chickK?.8:.95, bh=chickK?.42:.58; const bx=bw/2+.12, bz=bd/2+.12;
+  const b=walls(bw,bh,bd,chickK?'#F2E2C2':'#D8433A'); b.position.set(bx,.03+bh/2,bz); g.add(b);
+  const dr=new T.Group(); dr.add(Box(bw*.38,bh*.72,.02,mat('#FFF6E2'))); const x1=Box(bw*.5,.03,.025,mat(chickK?'#C98A4B':'#D8433A')); x1.rotation.z=.82; x1.position.y=bh*.36; const x2=x1.clone(); x2.rotation.z=-.82; dr.add(x1,x2); dr.position.set(bx,.03,bz+bd/2+.012); g.add(dr);
+  const r=gable(bw,bd,bh*.6,chickK?'#C0533A':'#7A3A2A'); r.position.set(bx,.03+bh,bz); g.add(r);
+  if(!chickK){ const silo=Cyl(.2,.2,.9,mat('#E8E2D6'),bw+.38,.03,.3,14); const cap=sh(new T.Mesh(new T.SphereGeometry(.2,14,8,0,Math.PI*2,0,Math.PI/2),mat('#9E3A2E'))); cap.position.set(bw+.38,.93,.3); g.add(silo,cap); }
+  else { for(let i=0;i<3;i++) g.add(Box(.16,.14,.16,mtex('wood',TX.wood()),bw+.3+i*.2,.03,.25)); }
+  // معلف وماء وقش
+  const trough=G(Box(.6,.08,.16,mtex('wood',TX.wood()),0,.03,0),Box(.54,.02,.11,mat(chickK?'#E8C96A':'#9CCB5C'),0,.11,0)); trough.position.set(S3*.68,0,S3*.5); g.add(trough);
+  const water=G(Cyl(.13,.13,.08,mat('#8A8A8A'),0,.03,0,14),Cyl(.11,.11,.005,mat('#6FC3EE'),0,.11,0,14)); water.position.set(S3*.3,0,S3*.62); g.add(water);
+  for(const [x,z] of [[S3-.35,.35],[S3-.35,.62]]){ const hb=hayBale(); hb.scale.setScalar(1.3); hb.position.set(x,.03,z); g.add(hb); }
+  // السياج حول الساحة مع بوابة صغيرة
+  const fc='#C98A4B'; const fx=fence(S3-.1,'x',fc,.24); fx.position.set(.05,.03,S3-.05); g.add(fx); const fz=fence(S3-.1,'z',fc,.24); fz.position.set(S3-.05,.03,.05); g.add(fz);
+  const fz2=fence(S3-bd-.4,'z',fc,.24); fz2.position.set(.05,.03,bd+.35); g.add(fz2); const fx2=fence(S3-bw-.7,'x',fc,.24); fx2.position.set(bw+.65,.03,.05); g.add(fx2);
+  // الحيوانات
+  const list=[]; const box=[.35,bd+.45,S3-.35,S3-.35];
+  if(chickK){ for(let i=0;i<12;i++){ const c=chick(); c.scale.setScalar(1.25); if(i%4===0) c.children.forEach(m=>{ if(m.material&&m.material.color&&m.material.color.getHexString()!=='e8463a') m.material=mat('#C98A4B'); }); g.add(c); list.push({o:c,hop:1,kid:1,sp:1.6}); } const rooster=chick(); rooster.scale.setScalar(1.7); g.add(rooster); list.push({o:rooster,hop:1,sp:1.2}); }
+  else { for(let i=0;i<3;i++){ const c=cow(); c.scale.setScalar(1.25); g.add(c); list.push({o:c,sp:.6}); } for(let i=0;i<5;i++){ const sp=sheep(); sp.scale.setScalar(1.15); g.add(sp); list.push({o:sp,sp:.8}); } const calf=cow(); calf.scale.setScalar(.75); g.add(calf); list.push({o:calf,sp:1.1,kid:1}); }
+  g.userData.anim=wanderers(list,box,.00016); return g; };
 A.shop=(s,o)=>{ const g=new T.Group(); g.add(plinth(1,'#E2C998')); const w=.76,d=.72,h=.55; const b=walls(w,h,d,o.c||'#FFF2D6'); b.position.set(.5,.05+h/2,.46); g.add(b);
   windowOn('z',.36,.18,.28,.26,g,{at:.82+.005}); doorOn('z',.72,.14,.26,'#9B5B2E',g,.82+.005); windowOn('x',.46,.25,.22,.18,g,{at:.88+.005});
   const aw=sh(new T.Mesh(new T.BoxGeometry(w+.04,.02,.24),mtex('aw'+o.aw,TX.stripes(o.aw||'#E8463A','#FFFFFF')))); aw.material.map.repeat.set(3,1); aw.position.set(.5,.05+h*.78,.92); aw.rotation.x=.45; g.add(aw);
@@ -347,16 +370,48 @@ function pond(cx,cz,rx,rz){ const g=new T.Group(); const sand=new T.Mesh(new T.C
   SUR.push([cx-rx-.6,cx+rx+.6,cz-rz-.6,cz+rz+.6]); return g; }
 function farmSurround(r,a,b,seed,k=1){ SUR=[]; const g=new T.Group(); const L=b-a;
   g.add(pond(a-4.2*k,a+L*.62,2.4*k,1.6*k));
-  g.add(field(b+1.6*k,a+L*.18,3.4*k,2.6*k,'veg',r));
-  g.add(field(a+L*.12,b+1.6*k,3.2*k,2.4*k,'wheat',r));
-  g.add(field(b+1.6*k,b+1.6*k,2.6*k,2.6*k,'pumpkin',r));
-  for(let i=0;i<4;i++){ const h=hayBale(); h.scale.setScalar(1.8*k); h.position.set(a+L*.12+3.6*k+i%2*.4*k,0,b+1.8*k+(i>>1)*.5*k); g.add(h); }
-  return g; }
+  const fg=new T.Group();
+  fg.add(field(b+1.6*k,a+L*.18,3.4*k,2.6*k,'veg',r));
+  fg.add(field(a+L*.12,b+1.6*k,3.2*k,2.4*k,'wheat',r));
+  fg.add(field(b+1.6*k,b+1.6*k,2.6*k,2.6*k,'pumpkin',r));
+  for(let i=0;i<4;i++){ const h=hayBale(); h.scale.setScalar(1.8*k); h.position.set(a+L*.12+3.6*k+i%2*.4*k,0,b+1.8*k+(i>>1)*.5*k); fg.add(h); }
+  const mf=mergeStatic(fg); mf.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); g.add(mf); return g; }
 
 // ---------- مشهد الحي ----------
 function island(x0,x1,topMat){ // مرج أخضر ممتد حتى الأفق (بلا حواف عائمة)
   const g=new T.Group(); const c=(x0+x1)/2, L=400; const gm=M('meadow',()=>{ const t=TX.grass().clone(); t.needsUpdate=true; t.repeat.set(L/2,L/2); return lin(new T.MeshToonMaterial({map:t,gradientMap:TOON,color:'#B3D68A'})); });
   const top=new T.Mesh(new T.PlaneGeometry(L,L),gm); top.rotation.x=-Math.PI/2; top.position.set(c,-.012,c); top.receiveShadow=true; g.add(top); return g; }
+// ---------- الزرع الموزّع ----------
+function rose(seed=0){ const g=new T.Group(); g.add(Sph(.075,mat('#3E8E2E'),0,.07,0,1.2,.8,1.2)); const cs=['#E8263A','#FF6B8A','#E8263A','#FFFFFF']; const c=cs[seed%4];
+  for(let i=0;i<5;i++){ const a=i/5*6.28+seed; g.add(Sph(.026,mat(c),Math.cos(a)*.055,.12+(i%2)*.02,Math.sin(a)*.055)); } return g; }
+function plantObj(k,i){ if(k==='rose'){ const r=rose(i); r.scale.setScalar(1.7); return r; } if(k==='tree'){ const t=tree(.75,'#4FA83A',i%3===0); return t; } if(k==='palm') return palm(.7); const f=flowers(i); f.scale.setScalar(1.6); return f; }
+function decoOf(s){ if(s.deco) return s.deco; if(!s.ai) return []; // أحياء الطلاب الآليين: توزيع تلقائي ثابت
+  const r=E.rng(s.id*31+5), out=[], G=E.grid(s), occ=E.occupied(s); E.PLANTS.forEach(p=>{ if(!E.has(s,p.by)) return; for(let i=0,t=0;i<p.q&&t<200;t++){ const x=Math.floor(r()*G*2)/2+.25, y=Math.floor(r()*G*2)/2+.25; if(E.isStreet(s,Math.floor(x),Math.floor(y))||occ[Math.floor(x)+','+Math.floor(y)]||out.some(d=>Math.hypot(d.x-x,d.y-y)<.3)) continue; out.push({k:p.k,x,y}); i++; } }); return out; }
+
+// ---------- المصانع: إنتاج يتكدّس عند الشارع وشاحنة تشحنه ----------
+const CARGO={'مصنع بلك':'#B8B2A6','كسارة':'#A89F92','مصنع أسمنت':'#E2DCD0','مصنع حديد':'#6E7B88','ورشة حدادة':'#7A8794','ورشة نجارة':'#B97A42','مصنع أسفلت':'#3A3A3A','مصنع أنابيب':'#9FB3C2','مصنع زجاج':'#BFE6F5','محطة خلط خرسانة':'#C7C2B8','مطحنة دقيق':'#FFF2D6','مسلخ':'#E8E2D6','معمل ألبان':'#FFFFFF','مصنع تمور':'#8A3E14','مشغل خياطة':'#E8463A'};
+const cargoCol=n=>CARGO[n]||'#C98A4B';
+// أقرب خلية شارع ملاصقة للمبنى (نقطة التحميل)
+function loadSpot(s,b){ const Gs=E.grid(s); let best=null; for(let i=-1;i<=b.sz;i++)for(let j=-1;j<=b.sz;j++){ const edge=(i===-1||i===b.sz)!==(j===-1||j===b.sz); if(!edge) continue; const x=b.x+i,y=b.y+j; if(x<0||y<0||x>=Gs||y>=Gs||!E.isStreet(s,x,y)) continue;
+    const cx=b.x+b.sz/2, cy=b.y+b.sz/2, d=Math.hypot(x+.5-cx,y+.5-cy); if(!best||d<best.d) best={x,y,d,nx:Math.sign(x+.5-cx)*(i===-1||i===b.sz?1:0),ny:Math.sign(y+.5-cy)*(j===-1||j===b.sz?1:0)}; } return best; }
+function productionYard(s,b){ const sp=loadSpot(s,b); if(!sp) return null; const g=new T.Group(); const col=cargoCol(b.n);
+  // المنصة على حافة المبنى المطلة على الشارع
+  const px=b.sz/2+sp.nx*(b.sz/2-.17), pz=b.sz/2+sp.ny*(b.sz/2-.17); const pal=Box(.34,.03,.34,mtex('wood',TX.wood()),px,.05,pz); g.add(pal);
+  const units=[]; for(let k=0;k<12;k++){ const L=Math.floor(k/9), q=k%9; const u=Box(.1,.07,.1,mat(col),px-.105+(q%3)*.105,.08+L*.07,pz-.105+Math.floor(q/3)*.105); u.visible=false; g.add(u); units.push(u); }
+  // آلة الكبس/التصنيع: مكبس يصعد وينزل ويخرج قطعة كل دورة
+  const mx=px-sp.ny*.3, mz=pz-sp.nx*.3; const base=Box(.2,.12,.2,mat('#E8A33D'),mx,.05,mz); const ram=Box(.12,.1,.12,mat('#5E6A74'),mx,.24,mz); const post=Box(.04,.3,.04,mat('#5E6A74'),mx,.05,mz-.09); g.add(base,ram,post);
+  g.userData.crop=(t,ripe)=>{ const n=Math.max(2,Math.round(Math.min(1,ripe)*12)); units.forEach((u,k)=>u.visible=k<n); ram.position.y=.24+.12-Math.abs(Math.sin(t/380))*.12; };
+  return g; }
+function truck(col){ const g=new T.Group(); g.add(Box(.14,.13,.17,mat('#E8463A'),.13,.03,0)); g.add(Box(.02,.06,.15,GLASS,.205,.1,0)); g.add(Box(.3,.04,.18,mat('#5E5A55'),-.06,.03,0));
+  for(const [x,z] of [[.13,.09],[.13,-.09],[-.12,.09],[-.12,-.09]]){ const w=new T.Mesh(new T.CylinderGeometry(.035,.035,.03,10),mat('#2B2B2B')); w.rotation.x=Math.PI/2; w.position.set(x,.035,z); g.add(w); }
+  const cargo=new T.Group(); for(let k=0;k<6;k++) cargo.add(Box(.085,.06,.075,mat(col),-.15+(k%3)*.09,.07+Math.floor(k/3)*.0,-.04+Math.floor(k/3)*.085)); for(let k=0;k<3;k++) cargo.add(Box(.085,.06,.075,mat(col),-.15+k*.09,.13,0)); g.add(cargo); g.userData.cargo=cargo; return g; }
+function shipTrip(s,b,sp){ const Gs=E.grid(s); const SL=E.streetLines(Gs); const vert=SL.includes(sp.x); // الشارع عمودي (x ثابت)
+  const L=vert?sp.x:sp.y; const cand=world_gates.filter(gt=>vert?(Math.abs(gt.x-(L+.5))<.01&&gt.dy):(Math.abs(gt.y-(L+.5))<.01&&gt.dx));
+  const lx=sp.x+.5-sp.nx*.22, ly=sp.y+.5-sp.ny*.22; if(!cand.length) return null;
+  const gt=cand.sort((a,c)=>Math.hypot(a.x-lx,a.y-ly)-Math.hypot(c.x-lx,c.y-ly))[0]; const police=E.city(s.city).bld.some(x=>x.n==='مركز شرطة'&&x.st==='done'); const w=police?1400:0;
+  const ring=gt.dy?[gt.ox+3,gt.oy]:[gt.ox,gt.oy+3];
+  return {path:[[ring[0],ring[1],0],[gt.ox,gt.oy,0],[gt.x,gt.y,w,gt],[lx,ly,4200],[gt.x,gt.y,w,gt],[gt.ox,gt.oy,0],[ring[0],ring[1],0]],loadI:3}; }
+
 function buildHay(s,own){
   const g=new T.Group(); const Gs=E.grid(s), L=E.lvlOf(s), nextG=E.GRID[Math.min(6,L+1)], GG=Math.max(Gs,nextG); const has=n=>E.has(s,n);
   const x0=-3.4, x1=GG+3.2; const gm=mtex('grass',TX.grass()); gm.map.repeat.set((x1-x0)/2,(x1-x0)/2); g.add(island(x0,x1,gm));
@@ -404,8 +459,9 @@ function buildHay(s,own){
     if(police){ gp.add(Box(.22,.3,.22,mat('#F4F6F8'),.72,0,-.15),Box(.26,.04,.26,mat('#2E5A7A'),.72,.3,-.15)); const arm=new T.Group(); arm.position.set(-.45,.22,0); arm.add(Box(.9,.03,.03,mat('#E8463A'),.45,0,0)); gp.add(arm); const gd=person({col:'#2E5A7A',shemagh:'#2E5A7A'}); gd.position.set(.72,0,.12); gp.add(gd); gt.arm=arm; }
     gp.position.set(gt.x,0,gt.y); gp.rotation.y=gt.rot; g.add(gp); world_gates.push(gt); });
   // ديكور خارج السياج
-  const r=E.rng(s.id*13+7); g.add(farmSurround(r,-1.6,GG+1.6,s.id)); const X0=-13, X1=GG+13; for(let q=0;q<190;q++){ const x=X0+r()*(X1-X0), z=X0+r()*(X1-X0), kd=r(); if(onSurround(x,z)) continue; if(x>rr-.3&&x<rr+RL+.3&&z>rr-.3&&z<rr+RL+.3) continue; if(x>rr&&z>rr&&x<GG+.2&&z<GG+.2) continue;
-    let o; if(kd<.25) o=tree(.9+kd,undefined,has('شجر')&&kd<.12); else if(kd<.4) o=palm(1); else if(kd<.6) o=flowers(q); else if(kd<.72) o=bush(); else if(kd<.8) o=mushroom(); else if(kd<.88) o=hayBale(); else o=AF(['med/rock_single_A','med/rock_single_B','med/rock_single_C','med/rock_single_D'][q%4],.3+kd*.2,0,0)||rock(1); o.position.set(x,0,z); o.rotation.y=r()*6; g.add(o); }
+  const r=E.rng(s.id*13+7); g.add(farmSurround(r,-1.6,GG+1.6,s.id)); LOD=.45; const dg=new T.Group(); const X0=-13, X1=GG+13; for(let q=0;q<190;q++){ const x=X0+r()*(X1-X0), z=X0+r()*(X1-X0), kd=r(); if(onSurround(x,z)) continue; if(x>rr-.3&&x<rr+RL+.3&&z>rr-.3&&z<rr+RL+.3) continue; if(x>rr&&z>rr&&x<GG+.2&&z<GG+.2) continue;
+    let o; if(kd<.25) o=tree(.9+kd,undefined,has('شجر')&&kd<.12); else if(kd<.4) o=palm(1); else if(kd<.6) o=flowers(q); else if(kd<.72) o=bush(); else if(kd<.8) o=mushroom(); else if(kd<.88) o=hayBale(); else o=AF(['med/rock_single_A','med/rock_single_B','med/rock_single_C','med/rock_single_D'][q%4],.3+kd*.2,0,0)||rock(1); o.position.set(x,0,z); o.rotation.y=r()*6; dg.add(o); }
+  LOD=1; g.add(mergeStatic(dg));
   if(has('شجر')) for(let i=.6;i<RL;i+=1.5){ const a=tree(.9,'#4FA83A',true); a.position.set(rr+i,0,rr-.25); g.add(a); const b=tree(.9,'#5DB040'); b.position.set(rr-.25,0,rr+i); g.add(b); }
   if(has('زخرفة الطرق')) for(let i=.4;i<RL-.4;i+=.6){ const a=flowers(i*3|0); a.position.set(rr+i,0,rr+RL+.2); g.add(a); const b=flowers(i*5|0); b.position.set(rr+RL+.2,0,rr+i); g.add(b); }
   if(has('تركيب إنارات')) for(let i=0;i<=RL;i+=2.2) for(const [x,z] of [[rr+i,rr-.08],[rr-.08,rr+i],[rr+i,rr+RL+.08],[rr+RL+.08,rr+i]]){ let lp; const sl=AF('city/streetlight',.25,0,0,0,(z<rr?0:(x<rr?Math.PI/2:(z>rr+RL-.5?Math.PI:-Math.PI/2))),.95); if(sl){ lp=G(sl,Sph(.05,LAMP,0,.9,0)); } else lp=G(Cyl(.025,.035,.95,mat('#4A6070',{metalness:.5}),0,0,0,8), Sph(.07,LAMP,0,.98,0)); lp.position.set(x,0,z); g.add(lp); }
@@ -416,14 +472,50 @@ function buildHay(s,own){
   // كوخ البنّائين
   [['med/tent',.5,Gs+.5,-1.5],['med/resource_lumber',.45,Gs+2.1,-1.7],['med/resource_stone',.35,Gs+2.0,-2.4],['med/wheelbarrow',.25,Gs+.5,-2.5]].forEach(([f,w,x,z])=>{ const p=AF(f,w,x,z,0,.5); if(p) g.add(p); });
   const hut=houseUnit(.9,.7,.45,'#E9B97E','#F28C28'); hut.position.set(Gs+1.2,0,-2.1); hut.userData.pick={kind:'hut'}; g.add(hut); const hs=signSprite('كوخ البنّائين','#9B5B2E','#FFF6E2',.2); hs.position.set(Gs+1.2,1.05,-2.1); g.add(hs);
+  // الزرع الموزّع
+  decoOf(s).forEach((d,i)=>{ const o=plantObj(d.k,i); o.position.set(d.x,0,d.y); o.rotation.y=i*1.7; o.userData.sway=i; g.add(o); });
   // المباني
   for(const b of s.bld){ if(!b.sz) continue; if(ghost&&ghost.move===b) continue; const def=E.HAYN[b.n]; let m;
     if(b.st==='build'){ m=construction(b.sz,b.sz>=2&&def.h>=12); const bar=dynSprite(240,92,.32); bar.position.set(b.sz/2,1.0+b.sz*.35,b.sz/2); m.add(bar); m.userData.bar=bar; }
-    else { m=model(b.n,b.sz,{}); if(b.st==='move'){ m.traverse(o=>{ if(o.material&&!Array.isArray(o.material)){ o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=.5; } }); const bar=dynSprite(240,92,.32); bar.position.set(b.sz/2,1.2,b.sz/2); m.add(bar); m.userData.bar=bar; } }
+    else { m=model(b.n,b.sz,{}); if(b.st==='done'&&E.needsRoad(b.n)){ const py=productionYard(s,b); if(py){ m.add(py); if(!m.userData.crop) m.userData.crop=py.userData.crop; else { const c0=m.userData.crop; m.userData.crop=(t,r)=>{ c0(t,r); py.userData.crop(t,r); }; } } } if(b.st==='move'){ m.traverse(o=>{ if(o.material&&!Array.isArray(o.material)){ o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=.5; } }); const bar=dynSprite(240,92,.32); bar.position.set(b.sz/2,1.2,b.sz/2); m.add(bar); m.userData.bar=bar; } }
     m.position.set(b.x,0,b.y); m.userData.bld=b; g.add(m); picks.push(m);
     if(own&&b.st==='done'&&E.incOf(s,b)>0){ const bub=dynSprite(160,150,.5); bub.position.set(b.x+b.sz/2,1.15+b.sz*.25,b.y+b.sz/2); bub.userData.bub=b; bub.visible=false; g.add(bub); bubbles.push(bub); }
   }
   return g; }
+
+// دمج المجسمات الثابتة حسب المادة (رسم واحد لكل مادة بدل مئات) — للمصغّرات
+function mergeStatic(root){ root.updateMatrixWorld(true); const inv=new T.Matrix4().copy(root.matrixWorld).invert(); const buckets=new Map(); const keep=[];
+  root.traverse(o=>{ if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material)||o.isSkinnedMesh||!o.visible) { if(o.isMesh) keep.push(o); return; }
+    let gq=o.geometry; if(!gq.attributes.position) return; gq=gq.index?gq.toNonIndexed():gq.clone(); const m=new T.Matrix4().multiplyMatrices(inv,o.matrixWorld); gq.applyMatrix4(m);
+    const k=o.material.uuid; if(!buckets.has(k)) buckets.set(k,{mat:o.material,gs:[]}); buckets.get(k).gs.push(gq); });
+  const out=new T.Group(); buckets.forEach(({mat:mm,gs})=>{ let n=0; gs.forEach(g=>n+=g.attributes.position.count); const P=new Float32Array(n*3), N=new Float32Array(n*3), U=new Float32Array(n*2); let o=0;
+    gs.forEach(g=>{ const c=g.attributes.position.count; P.set(g.attributes.position.array.subarray(0,c*3),o*3); if(g.attributes.normal) N.set(g.attributes.normal.array.subarray(0,c*3),o*3); if(g.attributes.uv) U.set(g.attributes.uv.array.subarray(0,c*2),o*2); o+=c; g.dispose(); });
+    const bg=new T.BufferGeometry(); bg.setAttribute('position',new T.BufferAttribute(P,3)); bg.setAttribute('normal',new T.BufferAttribute(N,3)); bg.setAttribute('uv',new T.BufferAttribute(U,2));
+    const me=new T.Mesh(bg,mm); me.receiveShadow=true; out.add(me); });
+  keep.forEach(o=>{ const m=new T.Matrix4().multiplyMatrices(inv,o.matrixWorld); const c=o.clone(); c.matrixAutoUpdate=false; c.matrix.copy(m); out.add(c); });
+  return out; }
+// مجسم مبسّط للمبنى داخل المصغّر (نفس المكان والحجم واللون العام)
+const MINI_C={'موارد':['#7FB7D9','#3D7DBF'],'صناعة':['#E8D2B0','#C0533A'],'بنية':['#DDE3E8','#6E7B88'],'سكن':['#FFF2D6','#E8463A'],'زراعة':['#F2E2C2','#7A3A2A'],'خدمة':['#FFF6E2','#F28C28'],'مرفق':['#FFFFFF','#2F8F4A']};
+function miniProxy(b){ const g=new T.Group(), z=b.sz, def=E.HAYN[b.n]||{}; if(b.st==='build'){ g.add(Box(z-.15,.25,z-.15,mat('#C9A26B'),z/2,0,z/2)); return g; }
+  if(b.n==='مزرعة'||b.n==='مشتل'){ g.add(Box(z-.1,.08,z-.1,mtex('tilled',TX.tilled()),z/2,0,z/2)); for(let i=0;i<z*3;i++) g.add(Box(z-.3,.14,.12,mat('#5DB040'),z/2,.08,.25+i*(z-.3)/(z*3-1||1))); return g; }
+  if(b.n==='مزرعة نخيل'||b.n==='حديقة الحي'){ g.add(Box(z-.1,.06,z-.1,mat('#7CC24A'),z/2,0,z/2)); for(let i=0;i<4;i++) g.add(Sph(.28,mat('#4FA83A'),.45+(i%2)*(z-.9),.45,.45+(i>>1)*(z-.9))); return g; }
+  if(/حضيرة/.test(b.n)){ g.add(Box(z-.1,.05,z-.1,mat('#E9D3A6'),z/2,0,z/2)); g.add(Box(1.1,.6,.9,mat('#D8433A'),.7,.05,.6)); g.add(Cone(.75,.35,mat('#7A3A2A'),.7,.65,.6,4)); for(let i=0;i<5;i++) g.add(Box(.22,.16,.14,mat(i%2?'#FFFFFF':'#F6F4EE'),1+i*.3,.05,1.8+(i%2)*.4)); return g; }
+  const [wc,rc]=MINI_C[def.cat]||['#FFF2D6','#C0533A']; const h=z===1?.55:(def.cat==='مرفق'?.75:.65); const w=z-.24;
+  g.add(Box(w,h,w,mat(wc),z/2,0,z/2)); g.add(Cone(w*.74,h*.45,mat(rc),z/2,h,z/2,4)).children; g.children[g.children.length-1].rotation.y=Math.PI/4;
+  if(b.n==='مسجد'||b.n==='جامع الحي'){ g.add(Sph(.35,mat('#3FA27A'),z/2,h+.1,z/2)); g.add(Cyl(.07,.08,1.2,mat('#FFFFFF'),z-.25,0,.25,8)); }
+  if(def.cat==='صناعة') g.add(Cyl(.08,.1,h+.45,mat('#C0533A'),z-.3,0,.3,8));
+  return g; }
+// نسخة مصغّرة حقيقية من الحي (مبانيه الفعلية وشوارعه وزرعه) لتُعرض داخل خريطة المدينة
+function hoodMini(s,size){ LOD=.35; const g=new T.Group(); const Gs=E.grid(s), pad=1.1, L=Gs+pad*2, k=size/L; const inner=new T.Group(); inner.scale.setScalar(k); inner.position.set(pad*k,0,pad*k); g.add(inner);
+  const paved=E.has(s,'طرق'); const base=Box(L,.04,L,mtex('padSoil',TX.path(),{color:'#F2DDB5'}),Gs/2,0,Gs/2); base.castShadow=false; inner.add(base);
+  const lawn=Box(Gs,.06,Gs,mtex('lawnA',TX.lawn(),{color:'#8CC65E'}),Gs/2,0,Gs/2); lawn.castShadow=false; inner.add(lawn);
+  const stM=paved?mtex('asphalt',TX.asphalt()):mtex('path',TX.path()); E.streetLines(Gs).forEach(Ln=>{ inner.add(Box(.96,.08,Gs,stM,Ln+.5,0,Gs/2),Box(Gs,.08,.96,stM,Gs/2,0,Ln+.5)); });
+  const fc=E.has(s,'سور الحي')?mat('#FFFFFF'):mat('#FFF6E2'); for(const [x,z,w,d] of [[Gs/2,-.1,Gs+.2,.06],[Gs/2,Gs+.1,Gs+.2,.06],[-.1,Gs/2,.06,Gs+.2],[Gs+.1,Gs/2,.06,Gs+.2]]) inner.add(Box(w,.25,d,fc,x,0,z));
+  for(const b of s.bld){ if(!b.sz||b.x<0) continue; const m=miniProxy(b); m.position.set(b.x,.06,b.y); inner.add(m); }
+  decoOf(s).forEach((d,i)=>{ if(i%2) return; const o=plantObj(d.k,i); o.position.set(d.x,.06,d.y); inner.add(o); });
+  if(!s.bld.some(b=>b.sz)){ const rk=rock(4); rk.position.set(Gs/2,.06,Gs/2); inner.add(rk); }
+  // المصغّر لا يلقي ظلالاً (أخف على الأجهزة)
+  LOD=1; const merged=mergeStatic(g); merged.traverse(o=>{ if(o.isMesh) o.castShadow=false; }); return merged; }
 
 // ---------- مشهد المدينة ----------
 function buildCity(c){ const g=new T.Group(); const gm=mtex('grass',TX.grass()); gm.map.repeat.set(24,24); g.add(island(-6,38,gm)); const has=n=>c.bld.some(b=>b.n===n&&b.st==='done');
@@ -436,12 +528,7 @@ function buildCity(c){ const g=new T.Group(); const gm=mtex('grass',TX.grass());
   if(has('كورنيش البحر')){ const wm=mtex('water',TX.water(),{roughness:.15,metalness:.1}); const sea=new T.Mesh(new T.BoxGeometry(44,.05,4),wm); sea.position.set(16,0,35.5); g.add(sea); g.userData.sea=wm; g.add(Box(44,.06,.6,mtex('sand',TX.sand()),16,0,33.2)); }
   // الأحياء في الزوايا
   hoods.forEach((s,i)=>{ const cell=lay.hoodCells[i]; if(!cell) return; const [px,py]=cell; const L=E.lvlOf(s), n=s.bld.filter(b=>b.st==='done').length; const pg=new T.Group(); pg.position.set(px,0,py);
-    pg.add(Box(3,.06,3,E.has(s,'حديقة الحي')?mtex('lawnA',TX.lawn(),{color:'#8CC65E'}):mtex('padSoil',TX.path(),{color:'#F2DDB5'}),1.5,0,1.5)); const f=fence(3,'x','#FFF6E2',.14); f.position.set(0,.06,3); pg.add(f); const f2=fence(3,'z','#FFF6E2',.14); f2.position.set(3,.06,0); pg.add(f2);
-    pg.add(Box(.25,.065,3,dm,1.5,0,1.5),Box(3,.065,.25,dm,1.5,0,1.5));
-    const k=Math.min(8,Math.ceil(n/6)); const kf=['kn/building-small-a','kn/building-small-b','kn/building-small-c','kn/building-small-d']; const spots=[[.65,.65],[2.35,.65],[.65,2.35],[2.35,2.35],[1.05,.65],[2.35,1.05],[.65,1.95],[1.95,2.35]];
-    for(let q=0;q<k;q++){ const [x2,z2]=spots[q]; const m=AF(kf[(q+i)%4],.62,x2,z2,.06,0,.45+L*.09); if(m) pg.add(m); else { const u=houseUnit(.5,.5,.3+L*.06,'#FFF2D6',['#E8463A','#3D7DBF','#F28C28','#4FA83A'][(q+i)%4]); u.position.set(x2,.06,z2); pg.add(u); } }
-    if(E.has(s,'مسجد')){ const d=sh(new T.Mesh(new T.SphereGeometry(.24,16,8,0,Math.PI*2,0,Math.PI/2),mat('#3FA27A'))); d.position.set(2.35,.42,1.6); pg.add(Cyl(.22,.22,.36,mat('#FFFFFF'),2.35,.06,1.6),d); }
-    if(!n){ const rk=rock(1.5); rk.position.set(1.5,.06,1.5); pg.add(rk); }
+    pg.add(hoodMini(s,3));
     const lab=signSprite((c.amin===s.id?'🔑 ':'')+'حي '+(s.hayName||E.ar(s.hay)),c.woty===s.id?'#F28C28':(s.id===E.get().me?'#2F8F4A':'#9B5B2E'),'#FFF6E2',.42); lab.position.set(1.5,1.4+L*.1,1.5); pg.add(lab);
     pg.userData.pick={kind:'plot',s}; g.add(pg); picks.push(pg); });
   lay.hoodCells.slice(hoods.length).forEach(([px,py])=>{ g.add(Box(3,.05,3,mtex('grass',TX.grass()),px+1.5,0,py+1.5)); const t=tree(1.3); t.position.set(px+1.5,0,py+1.5); g.add(t); });
@@ -454,7 +541,8 @@ function buildCity(c){ const g=new T.Group(); const gm=mtex('grass',TX.grass());
   if(has('جسور مشاة')) for(const [x,z,ry] of [[16,8,0],[8,16,Math.PI/2],[16,24,0],[24,16,Math.PI/2]]){ const br=G(Box(2.4,.08,.4,mat('#4BA7E0'),0,1.0,0),Cyl(.05,.05,1,mat('#DDD'),-1.1,0,0,6),Cyl(.05,.05,1,mat('#DDD'),1.1,0,0,6)); br.position.set(x,0,z); br.rotation.y=ry; g.add(br); }
   if(has('ساهر')){ const s2=G(Cyl(.04,.04,1.2,mat('#555'),0,0,0,8),Box(.25,.18,.2,mat('#333'),0,1.15,0)); s2.position.set(14.8,0,14.8); g.add(s2); }
   if(paved) for(const [x,z] of [[14.9,14.9],[17.1,17.1]]){ const tl=AF('city/trafficlight_A',.3,x,z,0,0,1.1); if(tl) g.add(tl); }
-  const r=E.rng(c.id*7+3); g.add(farmSurround(r,-1.2,33.2,c.id,2)); for(let q=0;q<260;q++){ const x=-24+r()*80, z=-24+r()*80, kd=r(); if(x>-1.5&&x<33.5&&z>-1.5&&z<33.5) continue; if(onSurround(x,z)) continue; const o=kd<.45?tree(2.2+kd):(kd<.62?palm(2.2):(kd<.8?bush(2.4):flowers(q))); if(kd>=.8) o.scale.setScalar(2); o.position.set(x,0,z); o.rotation.y=r()*6; g.add(o); }
+  const r=E.rng(c.id*7+3); g.add(farmSurround(r,-1.2,33.2,c.id,2)); LOD=.4; const dg=new T.Group(); for(let q=0;q<260;q++){ const x=-24+r()*80, z=-24+r()*80, kd=r(); if(x>-1.5&&x<33.5&&z>-1.5&&z<33.5) continue; if(onSurround(x,z)) continue; const o=kd<.45?tree(2.2+kd):(kd<.62?palm(2.2):(kd<.8?bush(2.4):flowers(q))); if(kd>=.8) o.scale.setScalar(2); o.position.set(x,0,z); o.rotation.y=r()*6; dg.add(o); }
+  LOD=1; { const md=mergeStatic(dg); md.traverse(o=>{ if(o.isMesh) o.castShadow=false; }); g.add(md); }
   if(has('مطار')){ const pl=G(Sph(.3,mat('#FFFFFF'),0,0,0,4,1,1),Box(.45,.04,2.4,mat('#FFFFFF'),0,0,0),Box(.22,.6,.04,mat('#4BA7E0'),-1,.3,0)); g.add(pl); g.userData.plane=pl; }
   if(!c.woke){ const zz=[]; for(let i=0;i<6;i++){ const s=signSprite('z','rgba(0,0,0,0)','#FFFFFF',.9); s.position.set(8+i*3,3,14); g.add(s); zz.push(s); } g.userData.zz=zz; }
   return g; }
@@ -488,6 +576,8 @@ function buildAgents(s,g){ agents=[]; const Gs=E.grid(s); const done=s.bld.filte
   done.forEach(b=>{ if(b.n==='مزرعة'||b.n==='مزرعة نخيل') add(person({col:'#4BA7E0'}),{k:'walker',x:b.x+.3,y:b.y+.3,tx:b.x+1.7,ty:b.y+1.7,sp:.00022,box:[b.x+.2,b.y+.2,b.x+1.8,b.y+1.8]});
     if(b.n==='ساحة ألعاب'||b.n==='حديقة الحي') for(let i=0;i<3;i++) add(person({kid:1,col:['#FF8C42','#4BA7E0','#FFD23F'][i]}),{k:'walker',kid:1,x:b.x+.5+i*.4,y:b.y+1.2,tx:b.x+1.5,ty:b.y+.5,sp:.0006,box:[b.x+.2,b.y+.2,b.x+1.8,b.y+1.8]}); });
   if(E.has(s,'طرق')){ const n=2+(E.has(s,'محطة وقود')?2:0)+(E.has(s,'مواقف سيارات')?1:0); const cf=['city/car_taxi','city/car_sedan','city/car_hatchback','city/car_stationwagon']; for(let i=0;i<n;i++){ const cm=AF(cf[i%4],.4,0,0,0,0); const o=cm||car(['#FFFFFF','#E8463A','#4BA7E0','#FFD23F','#4FA83A'][i%5]); const a={k:'trip',kind:'car',sp:.0009,delay:i*2500}; add(o,a); } }
+  // شاحنات الشحن: لكل مصنع على الشارع شاحنة تأتي فتحمّل الإنتاج وتخرج من البوابة
+  done.filter(b=>E.needsRoad(b.n)).forEach((b,i)=>{ const sp=loadSpot(s,b); if(!sp) return; const o=truck(cargoCol(b.n)); add(o,{k:'trip',kind:'car',sp:.0008,delay:1500+i*3200,mk:()=>shipTrip(s,b,sp)}); });
   // زوّار يدخلون ويخرجون من البوابات مشياً
   const nv=Math.min(6,2+Math.floor(E.people(s)/20)); for(let i=0;i<nv;i++) add(person({col:['#FFFFFF','#FFFFFF','#4BA7E0','#FF8C42'][i%4],shemagh:i%2?'#E8463A':'#FFFFFF'}),{k:'trip',kind:'walker',sp:.00045,delay:i*1800});
   if(!E.has(s,'طرق')) for(let i=0;i<3;i++) add(chick(),{k:'walker',x:Gs+.8,y:Gs*.3+i,tx:Gs+1.2,ty:Gs*.5,sp:.0002,box:[Gs+.4,1,Gs+1.6,Gs-1]});
@@ -495,7 +585,8 @@ function buildAgents(s,g){ agents=[]; const Gs=E.grid(s); const done=s.bld.filte
 function stepAgents(dt,t,s){ const Gs=E.grid(s); const h=E.hourOf(E.now()); const prayer=[5,12.3,15.6,18.1,19.5].some(p=>h>p-.4&&h<p+.2); const mosque=s.bld.find(b=>(b.n==='مسجد'||b.n==='جامع الحي')&&b.st==='done');
   for(const a of agents){ const o=a.o;
     if(a.k==='trip'){ if(a.delay>0){ a.delay-=dt; o.visible=false; continue; } o.visible=true;
-      if(!a.path||a.i>=a.path.length){ a.path=gateTrip(s,null,a.kind); a.i=0; if(!a.path){ o.visible=false; continue; } const p0=a.path[0]; a.x=p0[0]; a.y=p0[1]; a.i=1; }
+      if(!a.path||a.i>=a.path.length){ if(a.mk&&a.path){ a.path=null; a.delay=7000+Math.random()*6000; o.visible=false; continue; } if(a.mk){ const tr=a.mk(); a.path=tr&&tr.path; a.loadI=tr&&tr.loadI; } else a.path=gateTrip(s,null,a.kind); a.i=0; if(!a.path){ o.visible=false; a.delay=1e9; continue; } const p0=a.path[0]; a.x=p0[0]; a.y=p0[1]; a.i=1; }
+      if(o.userData.cargo) o.userData.cargo.visible=a.i>a.loadI+1||(a.i===a.loadI+1&&(a.wait||0)<2200);
       if(a.wait>0){ a.wait-=dt; if(a.gate&&a.gate.arm) a.gate.arm.rotation.z=a.wait<500?Math.min(1.3,(500-a.wait)/300):0; if(a.wait<=0&&a.gate&&a.gate.arm) setTimeout(()=>{ if(a.gate&&a.gate.arm) a.gate.arm.rotation.z=0; },700); continue; }
       const tp=a.path[a.i]; const dx=tp[0]-a.x, dy=tp[1]-a.y, dist=Math.hypot(dx,dy);
       if(dist<.03){ a.x=tp[0]; a.y=tp[1]; if(tp[2]>0){ a.wait=tp[2]; a.gate=tp[3]||null; } a.i++; continue; }
@@ -519,8 +610,8 @@ function rebuild(){
   world=g; scene.add(g);
   g.traverse(o=>{ if(o.userData.anim) updaters.push(o.userData.anim); if(o.userData.sway!=null) updaters.push(t=>{ o.rotation.z=Math.sin(t/1100+o.userData.sway)*.03; }); if(o.userData.smoke){ const [x,y,z]=o.userData.smoke; for(let i=0;i<4;i++){ const p=new T.Mesh(new T.SphereGeometry(.08,10,8),new T.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.8,roughness:1})); o.add(p); smokes.push(p); updaters.push(t=>{ const k=(t/1700+i/4+x)%1; p.position.set(x+Math.sin(k*6+i)*.08,y+k*.9,z); p.scale.setScalar(.6+k*1.8); p.material.opacity=.85*(1-k); }); } } });
 }
-function keyOf(){ const S=E.get(); if(sceneSpec.type==='hay'){ const s=E.st(sceneSpec.sid); return 'h'+s.id+'|'+E.grid(s)+'|'+E.lvlOf(s)+'|'+s.hayName+'|'+(sceneSpec.own?1:0)+'|'+s.bld.map(b=>b.n+b.st+b.x+','+b.y).join(';')+'|'+(ghost&&ghost.move?ghost.move.uid:''); }
-  const c=E.city(sceneSpec.cid); return 'c'+c.id+'|'+!!c.woke+'|'+c.amin+'|'+c.woty+'|'+c.bld.map(b=>b.n+b.st).join(';')+'|'+E.cityHoods(c).map(s=>s.bld.filter(b=>b.st==='done').length+''+E.lvlOf(s)+s.hayName).join(','); }
+function keyOf(){ const S=E.get(); if(sceneSpec.type==='hay'){ const s=E.st(sceneSpec.sid); return 'h'+s.id+'|'+E.grid(s)+'|'+E.lvlOf(s)+'|'+s.hayName+'|'+(sceneSpec.own?1:0)+'|'+s.bld.map(b=>b.n+b.st+b.x+','+b.y).join(';')+'|'+(ghost&&ghost.move?ghost.move.uid:'')+'|'+(s.deco||[]).map(d=>d.k+d.x+','+d.y).join(';'); }
+  const c=E.city(sceneSpec.cid); return 'c'+c.id+'|'+!!c.woke+'|'+c.amin+'|'+c.woty+'|'+c.bld.map(b=>b.n+b.st).join(';')+'|'+E.cityHoods(c).map(s=>s.bld.map(b=>b.st[0]+b.x+'.'+b.y).join('')+'/'+E.lvlOf(s)+s.hayName+'/'+(s.deco||[]).length).join(','); }
 function updateGhost(){ if(ghostG){ scene.remove(ghostG); ghostG=null; } if(!ghost) return; const g=new T.Group(); const tm=new T.MeshBasicMaterial({color:ghost.ok?0x7CC24A:0xE8463A,transparent:true,opacity:.55}); const t=new T.Mesh(new T.BoxGeometry(ghost.sz,.1,ghost.sz),tm); t.position.set(ghost.sz/2,.06,ghost.sz/2); g.add(t);
   const m=model(ghost.def.n,ghost.sz,{}); m.traverse(o=>{ if(o.material&&!Array.isArray(o.material)){ o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=.7; } }); g.add(m); g.position.set(ghost.x,0,ghost.y); ghostG=g; scene.add(g);
   // شبكة إرشادية
@@ -544,7 +635,7 @@ function frame(ts){ const dt=Math.min(100,ts-(lastT||ts)); lastT=ts; anim=ts;
     world.traverse(o=>{ if(o.userData.lamp) o.children[1].material=LAMP; });
     if(backdrop){ backdrop.userData.clouds.children.forEach(c=>{ c.position.x+=c.userData.v*dt/1000; if(c.position.x>70) c.position.x=-70; }); }
     const d=E.dayOf(E.now()); const h=E.hourOf(E.now()); const ang=(h-6)/12*Math.PI; sun.position.set(target.x+Math.cos(ang)*14+6,Math.max(4,Math.sin(ang)*20),target.z-8); sun.target.position.copy(target);
-    camUpdate(); renderer.render(scene,camera);
+    stepFly(); camUpdate(); renderer.render(scene,camera);
     // طبقة ثنائية الأبعاد للجسيمات والعملات
     octx.clearRect(0,0,W,H); particles=particles.filter(p=>(p.life-=dt)>0); particles.forEach(p=>{ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=.0008*dt; octx.fillStyle=p.c; octx.beginPath(); octx.arc(p.x,p.y,3.5,0,7); octx.fill(); });
     floats=floats.filter(f=>(f.life-=dt)>0); floats.forEach(f=>{ const k=1-f.life/1200; octx.font='800 22px "IBM Plex Sans Arabic",sans-serif'; octx.textAlign='center'; octx.lineWidth=5; octx.strokeStyle='#4A2E1A'; octx.strokeText(f.s,f.x,f.y-k*50); octx.fillStyle='#FFD23F'; octx.fillText(f.s,f.x,f.y-k*50); });
@@ -568,13 +659,29 @@ R.fly=(x0,y0,x1,y1,n,done,em)=>{ for(let i=0;i<n;i++) flyers.push({x0:x0+(Math.r
 R.floatText=(x,y,s)=>floats.push({x,y,s,life:1200});
 R.coinAt=()=>{};
 R.resize=()=>{ const r=cv.getBoundingClientRect(); W=r.width; H=r.height; if(!W||!H) return; renderer.setSize(W,H,false); camera.aspect=W/H; camera.updateProjectionMatrix(); const dpr=Math.min(2,window.devicePixelRatio||1); ov.width=W*dpr; ov.height=H*dpr; ov.style.width=W+'px'; ov.style.height=H+'px'; octx.setTransform(dpr,0,0,dpr,0,0); };
-R.fit=()=>{ const sc=sun.shadow.camera; const B=sceneSpec.type==='hay'?16:28; sc.left=-B; sc.right=B; sc.top=B; sc.bottom=-B; sc.far=B*5; sc.updateProjectionMatrix(); if(sceneSpec.type==='hay'){ const s=E.st(sceneSpec.sid), Gs=E.grid(s); target.set(Gs/2,0,Gs/2+.3); dist=FK*(Gs+3)*(Gs>10?1.4:1.65)*Math.max(1,(H/W)*1.15); } else { target.set(16,0,16.5); dist=FK*62*Math.max(1,(H/W)*1.1); } };
+R.fit=()=>{ fly=null; const sc=sun.shadow.camera; const B=sceneSpec.type==='hay'?16:28; sc.left=-B; sc.right=B; sc.top=B; sc.bottom=-B; sc.far=B*5; sc.updateProjectionMatrix(); if(sceneSpec.type==='hay'){ const s=E.st(sceneSpec.sid), Gs=E.grid(s); target.set(Gs/2,0,Gs/2+.3); dist=FK*(Gs+3)*(Gs>10?1.4:1.65)*Math.max(1,(H/W)*1.15); } else { target.set(16,0,16.5); dist=FK*62*Math.max(1,(H/W)*1.1); } fitDist=dist; };
+R.info=()=>{ let n=0; world&&world.traverse(()=>n++); const top=world.children.map((c,i)=>{ let t=0,m=0; c.traverse(o=>{ if(o.isMesh&&o.geometry){ m++; const g=o.geometry; t+=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1); } }); return [i,m,Math.round(t)]; }).sort((a,b)=>b[2]-a[2]).slice(0,8); return Object.assign({objs:n,top},renderer.info.render); };
+R.look=(x,z,d)=>{ target.set(x,0,z); if(d) dist=d*FK; };
+R.dist=()=>dist/FK;
 R.setScene=sc=>{ const ch=sceneSpec.type!==sc.type||sceneSpec.sid!==sc.sid||sceneSpec.cid!==sc.cid; sceneSpec=sc; if(ch){ worldKey=''; R.fit(); } };
 R.dbg=()=>agents.filter(a=>a.k==='trip').map(a=>[a.kind,+(a.x||0).toFixed(2),+(a.y||0).toFixed(2),a.i,Math.round(a.wait||0)]); R.scene=()=>sceneSpec; R.setGhost=g=>{ ghost=g; }; R.ghost=()=>ghost;
 // كاميرا: سحب وتكبير يمرّان عبر R.cam
 R.cam={ get x(){return 0;}, set x(v){}, get y(){return 0;}, set y(v){}, get z(){return 60*FK/dist;}, set z(v){} };
 R.pan=(dx,dy)=>{ const a=R.inv(W/2,H/2), b=R.inv(W/2-dx,H/2-dy); target.x+=b[0]-a[0]; target.z+=b[1]-a[1]; };
-R.zoom=(f,sx,sy)=>{ const before=R.inv(sx,sy); dist=Math.max(5*FK,Math.min(90*FK,dist/f)); camUpdate(); const after=R.inv(sx,sy); target.x+=before[0]-after[0]; target.z+=before[1]-after[1]; };
+// انتقال سلس: التصغير الزائد في الحي يفتح المدينة، والتكبير على حي في المدينة يدخله
+let fitDist=0, edgeCool=0, fly=null;
+R.flyTo=(x,z,d,ms=900)=>{ fly={x0:target.x,z0:target.z,d0:dist,x1:x,z1:z,d1:d,t0:performance.now(),ms}; };
+function stepFly(){ if(!fly) return; const k=Math.min(1,(performance.now()-fly.t0)/fly.ms), e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2; target.x=fly.x0+(fly.x1-fly.x0)*e; target.z=fly.z0+(fly.z1-fly.z0)*e; dist=fly.d0+(fly.d1-fly.d0)*e; if(k>=1) fly=null; }
+function edge(kind,arg){ const now=performance.now(); if(now<edgeCool||fly) return false; edgeCool=now+1400; R.onEdge&&R.onEdge(kind,arg); return true; }
+R.hoodCell=(s)=>{ const c=E.city(s.city), i=E.cityHoods(c).indexOf(s), cell=E.cityLayout(c).hoodCells[i]; return cell?[cell[0]+1.5,cell[1]+1.5]:[16,16]; };
+// دخول المدينة من الحي: الكاميرا تبدأ فوق الحي ثم تبتعد لتظهر المدينة كاملة
+R.introCity=s=>{ R.fit(); const [x,z]=R.hoodCell(s), tx=target.x, tz=target.z, td=dist; target.set(x,0,z); dist=6*FK; R.flyTo(tx,tz,td,1100); };
+// دخول الحي من المدينة: تبدأ بعيدة ثم تقترب
+R.introHay=()=>{ R.fit(); const tx=target.x,tz=target.z,td=dist; dist=td*2.4; R.flyTo(tx,tz,td,900); };
+R.zoom=(f,sx,sy)=>{ if(fly) return; const nd=dist/f;
+  if(sceneSpec.type==='hay'&&f<1&&nd>fitDist*1.7){ if(edge('out')) return; }
+  if(sceneSpec.type==='city'&&f>1&&nd<11*FK){ const h=R.hit(sx,sy); if(h.kind==='plot'){ if(edge('in',h.s)) return; } }
+  const before=R.inv(sx,sy); dist=Math.max(5*FK,Math.min((sceneSpec.type==='hay'?fitDist*1.75:90*FK),nd)); camUpdate(); const after=R.inv(sx,sy); target.x+=before[0]-after[0]; target.z+=before[1]-after[1]; };
 // صور مصغرة
 let tR=null, tS=null, tC=null; const thumbs={};
 R.thumb=(n,sz)=>{ const key=n+sz; if(thumbs[key]) return thumbs[key]; if(!tR){ const c=document.createElement('canvas'); c.width=240; c.height=170; tR=new T.WebGLRenderer({canvas:c,antialias:true,alpha:true,preserveDrawingBuffer:true}); tR.outputEncoding=T.sRGBEncoding; tR.toneMapping=T.NoToneMapping; tR.setSize(240,170,false);

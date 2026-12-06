@@ -17,7 +17,9 @@ const STAGE_AT = [0,0,5,13,21];
 const INFRA = ['طرق','أرصفة','شبكة مياه','شبكة صرف','سور الحي','لوحة اسم الحي','شجر','تركيب إنارات','إشارات','مظلات انتظار','زخرفة الطرق'];
 const BIG = ['بيوت','مزرعة','مزرعة نخيل','حضيرة أبقار وأغنام','حضيرة دجاج','مسجد','جامع الحي','مدرسة','حديقة الحي','ساحة ألعاب','مركز تحفيظ الحي','مواقف سيارات','محطة وقود','مطعم','نادي الحي','مجلس الحي','محطة خلط خرسانة','مصنع حديد','معمل ألبان','مسلخ'];
 const SHOPS = D.hay.filter(h=>h.cat==='خدمة').map(h=>h.n);
-D.hay.forEach(h=>{ h.infra = INFRA.includes(h.n); h.sz = h.infra?0:(BIG.includes(h.n)?2:1); });
+// الحظائر لها ساحة (٣×٣) تتمشى فيها الحيوانات
+const YARD = ['حضيرة أبقار وأغنام','حضيرة دجاج'];
+D.hay.forEach(h=>{ h.infra = INFRA.includes(h.n); h.sz = h.infra?0:(YARD.includes(h.n)?3:(BIG.includes(h.n)?2:1)); });
 const CITY_INFRA=['طريق سريع','ساهر','رسوم المواقف','جسور مشاة'];
 D.city.forEach(c=>{ c.sz = CITY_INFRA.includes(c.n)?0:(c.p>=500?3:2); });
 const HAYN = Object.fromEntries(D.hay.map(h=>[h.n,h]));
@@ -95,7 +97,7 @@ E.HAYN=HAYN; E.CITYN=CITYN; E.INFRA=INFRA; E.CITY_STAGES=CITY_STAGES; E.GRID=GRI
 E.get = ()=>S;
 E.load = ()=>{ try{ const j=localStorage.getItem('omda-demo-v3'); if(j){ S=JSON.parse(j); E.fixStreets(); return; } }catch(e){} S=newState(); };
 // أي مبنى قديم واقف على شارع يُنقل مجاناً إلى منطقة بناء
-E.fixStreets = ()=>{ for(const s of S.st){ for(const b of s.bld){ if(!b.sz||b.x<0) continue; let bad=false; for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) if(E.isStreet(s,b.x+i,b.y+j)) bad=true; if(bad){ const ox=b.x, oy=b.y; b.x=-99; b.y=-99; const f=E.freeSpot(s,b.sz); if(f){ b.x=f[0]; b.y=f[1]; } else { b.x=ox; b.y=oy; } } } } };
+E.fixStreets = ()=>{ for(const s of S.st){ for(const b of s.bld){ if(!b.sz||b.x<0) continue; let bad=false; for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) if(E.isStreet(s,b.x+i,b.y+j)) bad=true; if(E.needsRoad(b.n)&&!E.onRoad(s,b.x,b.y,b.sz)) bad=true; if(bad){ const ox=b.x, oy=b.y; b.x=-99; b.y=-99; const f=E.freeSpot(s,b.sz,b.n); if(f){ b.x=f[0]; b.y=f[1]; } else { b.x=ox; b.y=oy; } } } } };
 E.save = ()=>{ try{ localStorage.setItem('omda-demo-v3', JSON.stringify(S)); }catch(e){} };
 E.reset = ()=>{ S=newState(); E.save(); };
 E.now = ()=>S.t;
@@ -146,21 +148,26 @@ E.occupied = (s,ignore)=>{ const o={}; s.bld.forEach(b=>{ if(b===ignore||!b.sz) 
 E.streetLines = G=>[4,9,14].filter(i=>i<G-2);
 E.isStreet = (s,x,y)=>{ const L=E.streetLines(E.grid(s)); return L.includes(x)||L.includes(y); };
 E.zones = s=>{ const G=E.grid(s), L=E.streetLines(G); const cuts=[-1,...L,G]; const segs=[]; for(let i=0;i<cuts.length-1;i++) segs.push([cuts[i]+1,cuts[i+1]-1]); const z=[]; segs.forEach(sy=>segs.forEach(sx=>z.push({x0:sx[0],x1:sx[1],y0:sy[0],y1:sy[1]}))); return z; };
-E.fits = (s,x,y,sz,ignore)=>{ const G=E.grid(s); if(x<0||y<0||x+sz>G||y+sz>G) return false; const o=E.occupied(s,ignore);
-  for(let i=0;i<sz;i++)for(let j=0;j<sz;j++){ if(o[(x+i)+','+(y+j)]) return false; if(E.isStreet(s,x+i,y+j)) return false; } return true; };
+// المصانع لازم تطل على شارع داخلي (للشحن بالشاحنات)
+E.needsRoad = n=>!!(n&&HAYN[n]&&HAYN[n].cat==='صناعة');
+E.onRoad = (s,x,y,sz)=>{ for(let i=-1;i<=sz;i++)for(let j=-1;j<=sz;j++){ const edge=(i===-1||i===sz)!==(j===-1||j===sz); if(edge&&E.isStreet(s,x+i,y+j)&&x+i>=0&&y+j>=0&&x+i<E.grid(s)&&y+j<E.grid(s)) return true; } return false; };
+E.whyNot = (s,x,y,sz,ignore,n)=>{ const G=E.grid(s); if(x<0||y<0||x+sz>G||y+sz>G) return 'خارج الأرض'; const o=E.occupied(s,ignore);
+  for(let i=0;i<sz;i++)for(let j=0;j<sz;j++){ if(o[(x+i)+','+(y+j)]) return 'المكان مشغول'; if(E.isStreet(s,x+i,y+j)) return 'لا بناء على الشارع'; }
+  if(E.needsRoad(n)&&!E.onRoad(s,x,y,sz)) return 'المصنع لازم يطل على شارع للشحن'; return ''; };
+E.fits = (s,x,y,sz,ignore,n)=>!E.whyNot(s,x,y,sz,ignore,n);
 // تخطيط المدينة: ٨×٨ قطع، شارعان رئيسيان متقاطعان، الأحياء في الزوايا، وأراضي مشاريع المدينة على الشارعين
 E.cityCellPos = i=>i*4+(i>=4?1:0);
 E.cityLayout = c=>{ const hoodCells=[], lots=[];
   for(let r=0;r<8;r++)for(let q=0;q<8;q++){ const corner=(q<=1||q>=6)&&(r<=1||r>=6); (corner?hoodCells:lots).push([E.cityCellPos(q),E.cityCellPos(r)]); }
   const ctr=15.5; lots.sort((a,b)=>Math.hypot(a[0]+1.5-ctr,a[1]+1.5-ctr)-Math.hypot(b[0]+1.5-ctr,b[1]+1.5-ctr));
   hoodCells.sort((a,b)=>(a[1]-b[1])||(a[0]-b[0])); return {hoodCells,lots}; };
-E.freeSpot = (s,sz)=>{ const G=E.grid(s); const r=rng(s.id*97+s.bld.length*13+1); const tries=[];
+E.freeSpot = (s,sz,n)=>{ const G=E.grid(s); const r=rng(s.id*97+s.bld.length*13+1); const tries=[];
   for(let y=0;y<=G-sz;y++)for(let x=0;x<=G-sz;x++) tries.push([x,y,r()]);
-  tries.sort((a,b)=>a[2]-b[2]); for(const [x,y] of tries) if(E.fits(s,x,y,sz)) return [x,y]; return null; };
+  tries.sort((a,b)=>a[2]-b[2]); for(const [x,y] of tries) if(E.fits(s,x,y,sz,null,n)) return [x,y]; return null; };
 E.startBuild = (s,def,x,y)=>{
   const why=E.canBuild(s,def); if(why) return why;
-  if(def.sz){ if(x==null){ const f=E.freeSpot(s,def.sz); if(!f) return 'لا مكان فارغ في أرضك'; [x,y]=f; } if(!E.fits(s,x,y,def.sz)) return 'المكان مشغول'; }
-  s.bal-=def.p; const dur=E.buildTime(s,def);
+  if(def.sz){ if(x==null){ const f=E.freeSpot(s,def.sz,def.n); if(!f) return 'لا مكان فارغ في أرضك'; [x,y]=f; } const w=E.whyNot(s,x,y,def.sz,null,def.n); if(w) return w; }
+  s.bal-=def.p; const dur=E.buildTime(s,def); if(def.sz) E.clearDeco(s,x,y,def.sz);
   s.bld.push({uid:S.seq++, n:def.n, x:def.sz?x:-1, y:def.sz?y:-1, sz:def.sz, st:'build', t0:S.t, t1:S.t+dur, cyc:null, paid:def.p});
   return '';
 };
@@ -184,13 +191,22 @@ E.levelCheck = s=>{
     if(s.lastL===2 && s.reachedL3==null) s.reachedL3=S.t;
   }
 };
+// ---------- الزرع الحر (ديكور فقط بلا أثر على الأرقام): يوزّعه العمدة حيث يشاء ----------
+E.PLANTS = [ {k:'rose',n:'ورد',em:'🌹',by:'مشتل',q:12}, {k:'tree',n:'شجرة',em:'🌳',by:'شجر',q:10}, {k:'flower',n:'زهور',em:'🌼',by:'زخرفة الطرق',q:16}, {k:'palm',n:'نخلة',em:'🌴',by:'حديقة الحي',q:6} ];
+E.plantLeft = (s,k)=>{ const p=E.PLANTS.find(x=>x.k===k); if(!p||!E.has(s,p.by)) return 0; return p.q-(s.deco||[]).filter(d=>d.k===k).length; };
+E.plantSpot = (s,x,y)=>{ const G=E.grid(s); if(x<0||y<0||x>=G||y>=G) return 'خارج الأرض'; const cx=Math.floor(x), cy=Math.floor(y);
+  if(E.isStreet(s,cx,cy)) return 'لا زرع على الشارع'; if(E.occupied(s)[cx+','+cy]) return 'هنا مبنى';
+  if((s.deco||[]).some(d=>Math.hypot(d.x-x,d.y-y)<.3)) return 'فيه زرع هنا'; return ''; };
+E.plant = (s,k,x,y)=>{ if(E.plantLeft(s,k)<=0) return 'خلصت الكمية'; x=Math.floor(x*2)/2+.25; y=Math.floor(y*2)/2+.25; const w=E.plantSpot(s,x,y); if(w) return w; (s.deco=s.deco||[]).push({k,x,y}); return ''; };
+E.unplantAt = (s,x,y)=>{ const d=s.deco||[]; let bi=-1, bd=.35; d.forEach((p,i)=>{ const q=Math.hypot(p.x-x,p.y-y); if(q<bd){ bd=q; bi=i; } }); if(bi<0) return false; d.splice(bi,1); return true; };
+E.clearDeco = (s,x,y,sz)=>{ if(s.deco) s.deco=s.deco.filter(d=>!(d.x>=x&&d.x<x+sz&&d.y>=y&&d.y<y+sz)); };
 E.startMove = (s,b,x,y)=>{
   if(b.st!=='done') return 'المبنى غير جاهز للنقل';
   if(E.moving(s)>=S.set.movers) return 'فريق النقل مشغول بمبنيين';
-  if(!E.fits(s,x,y,b.sz,b)) return 'المكان مشغول';
+  { const w=E.whyNot(s,x,y,b.sz,b,b.n); if(w) return w; }
   const def=HAYN[b.n]; const cost=Math.max(5,Math.round(def.p*S.set.moveCost/100));
   if(s.bal<cost) return 'النقل يكلّف '+fmt(cost)+' — رصيدك لا يكفي';
-  s.bal-=cost; b.st='move'; b.fx=b.x; b.fy=b.y; b.x=x; b.y=y; b.t0=S.t; b.t1=S.t+def.h*HOUR/4; return '';
+  s.bal-=cost; E.clearDeco(s,x,y,b.sz); b.st='move'; b.fx=b.x; b.fy=b.y; b.x=x; b.y=y; b.t0=S.t; b.t1=S.t+def.h*HOUR/4; return '';
 };
 // ---------- الدخل (مثل المزرعة: ينضج ثم يُقطف) ----------
 E.incOf = (s,b)=>{ const def=HAYN[b.n]; let v=def.inc; if(!v) return 0; if(SHOPS.includes(b.n) && !E.has(s,'بيوت')) v=v/2; return v; };
