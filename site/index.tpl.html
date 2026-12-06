@@ -86,7 +86,8 @@ input,select,textarea{font:inherit;font-size:16px;border:1px solid var(--ln);bor
 #nav button{background:none;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:12px;color:var(--mu);min-height:50px;padding:2px 6px}
 #nav button svg{width:24px;height:24px}
 #nav button.on{color:var(--cu)}
-#nav button .dot{width:7px;height:7px;border-radius:50%;background:var(--cu);position:absolute;margin:-2px 18px 0 0}
+#nav button{position:relative}#nav button .dot{width:10px;height:10px;border-radius:50%;background:#E8463A;border:2px solid #fff;position:absolute;top:4px;left:calc(50% + 6px)}
+.mTabs{display:flex;gap:6px;margin-bottom:8px}.mTabs button{flex:1}.mChips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.mChips button{font-size:12px;padding:4px 10px;min-height:30px}.mItem{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--ln);border-radius:12px;margin-bottom:8px;background:#fff}.mItem.new{border-color:#C47E4A;background:#FFF8EE}.mItem i{font-style:normal;font-size:22px;line-height:1}.mItem b{display:block}.mTag{font-size:11px;border-radius:999px;padding:1px 8px;margin-inline-start:6px;background:#F4EDE3;color:#3A3A3A}
 </style>
 <div id="game">
   <div id="hud">
@@ -94,7 +95,7 @@ input,select,textarea{font:inherit;font-size:16px;border:1px solid var(--ln);bor
     <div class="who"><b id="hudName">حي ١٠٣</b><span class="lvl"><span id="hudLvl"></span><span class="bar"><i id="hudBar"></i></span><span id="hudPts"></span></span></div>
     <button id="aminBtn" aria-label="الأمانة">🔑 الأمانة</button>
     <div class="chips"><span class="chip" title="رصيدك"><span id="coinI"></span><b id="hudBal">٠</b></span><span class="chip small" id="hudTime" title="وقتك اليوم"></span></div>
-    <button id="bell" aria-label="الإشعارات"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#3A3A3A" stroke-width="1.8" stroke-linecap="round"><path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg><span id="bellN" hidden></span></button>
+    <button id="bell" aria-label="صندوق البريد"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#3A3A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a4 4 0 018 0v8H4z"/><path d="M8 7h8a4 4 0 014 4v8h-8"/><path d="M15 11V4h3v2h-3"/><path d="M12 19v3"/></svg><span id="bellN" hidden></span></button>
   </div>
   <div id="next"></div>
   <div id="ticker"><div id="tickTxt"></div></div>

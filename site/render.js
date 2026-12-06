@@ -537,6 +537,10 @@ function buildHay(s,own){
   if(has('مظلات انتظار')) for(const [x,z] of [[Gs*.5,rr-.3],[rr-.3,Gs*.5]]){ const sh2=G(Box(.6,.03,.3,mat('#4FA83A'),0,.55,0),Cyl(.015,.015,.55,mat('#DDD'),-.27,0,0,6),Cyl(.015,.015,.55,mat('#DDD'),.27,0,0,6),Box(.5,.04,.12,mtex('wood',TX.wood()),0,.18,0)); sh2.position.set(x,0,z); g.add(sh2); }
   if(has('شبكة مياه')) for(const [x,z] of [[-.55,Gs*.3],[Gs*.7,-.55],[Gs*.3,Gs+.55]]){ const h=AF('city/firehydrant',.12,x,z,0,0,.25); g.add(h||G(Cyl(.05,.06,.22,mat('#E8463A',{roughness:.4}),x,0,z,10))); }
   if(has('لوحة اسم الحي')){ const sb=signBoard('حي '+(s.hayName||E.ar(s.hay)),'#2F8F4A',.9); sb.position.set(Gs*.5,.7,Gs+.75); g.add(sb); g.add(Cyl(.03,.03,.7,mtex('wood',TX.wood()),Gs*.5-.4,0,Gs+.75,8),Cyl(.03,.03,.7,mtex('wood',TX.wood()),Gs*.5+.4,0,Gs+.75,8)); }
+  // صندوق بريد الحي على الطريق المحيط: يفتح صندوق البريد، وعليه ظرف إذا فيه رسائل جديدة
+  if(own){ const mb=new T.Group(); mb.add(Cyl(.03,.03,.45,mat('#6B6B6B'),0,0,0,8)); mb.add(Box(.26,.2,.36,mat('#C0392B'),0,.45,0)); mb.add(Cyl(.13,.13,.36,mat('#C0392B'),0,.55,0,12)); mb.children[2].rotation.x=Math.PI/2; mb.children[2].position.set(0,.55,-.18);
+    mb.add(Box(.03,.12,.03,mat('#F2C94C'),.15,.6,.08)); mb.position.set(-1.75,0,1.6); mb.userData.pick={kind:'mail'}; g.add(mb);
+    const env=signSprite('✉️','#C0392B','#FFF6E2',.28); env.position.set(-1.75,1.05,1.6); env.visible=false; g.add(env); env.userData.anim=t=>{ env.visible=E.unread(s)>0; env.position.y=1.05+Math.sin(t/300)*.05; }; }
   // كوخ البنّائين
   [['med/tent',.5,Gs+7.5,-1.5],['med/resource_lumber',.45,Gs+9.1,-1.7],['med/resource_stone',.35,Gs+9.0,-2.4],['med/wheelbarrow',.25,Gs+7.5,-2.5]].forEach(([f,w,x,z])=>{ const p=AF(f,w,x,z,0,.5); if(p) g.add(p); });
   const hut=houseUnit(.9,.7,.45,'#E9B97E','#F28C28'); hut.position.set(Gs+8.2,0,-2.1); hut.userData.pick={kind:'hut'}; g.add(hut); const hs=signSprite('كوخ البنّائين','#9B5B2E','#FFF6E2',.2); hs.position.set(Gs+8.2,1.05,-2.1); g.add(hs);

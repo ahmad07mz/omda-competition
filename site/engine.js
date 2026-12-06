@@ -119,9 +119,42 @@ E.lvlOf = s=>E.lvl(s.pts);
 E.grid = s=>GRID[E.lvlOf(s)];
 E.val = (k,day)=>{ let v=S.values[0].v[k]; for(const x of S.values) if(x.from<=day) v=x.v[k]; return v; };
 E.isTahfeez = d=>E.wd(d)<=3; E.isOuting = d=>E.wd(d)===4;
+// صندوق البريد: رسائل الحي في s.inbox (مع الإشعارات) ورسائل المدينة في c.inbox. cat: notif/res/inc/saher/co
+E.mail = (s,m)=>{ if(s.ai) return; m.id=S.seq++; m.t=S.t; s.inbox.unshift(m); if(s.inbox.length>80) s.inbox.length=80; };
+E.cmail = (c,m)=>{ m.id=S.seq++; m.t=S.t; (c.inbox=c.inbox||[]).unshift(m); if(c.inbox.length>60) c.inbox.length=60; };
+E.unread = s=>{ const c=S.cities[s.city]; return s.inbox.filter(m=>m.t>(s.mailSeen||-1)).length+(c.inbox||[]).filter(m=>m.t>(s.cmailSeen||-1)).length; };
+// رسائل السكان (شكوى أو شكر) حسب حال الحي — رسالة واحدة في اليوم، مشهد فقط
+function residentMail(s,r){ const has=n=>E.has(s,n), L=E.lvlOf(s), C=[], T=[];
+  if(!has('طرق')&&L>=1) C.push(['dust','الغبار تعبنا 😷','الشوارع ترابية والغبار يدخل البيوت — نتمنى «طرق» تزفلت الحي']);
+  if(!has('شبكة مياه')&&L>=1) C.push(['water','الماء يجينا بالوايت 🚚','نحتاج «شبكة مياه» توصل الماء لكل بيت']);
+  if(!has('بئر ماء')) C.push(['river','النهر جاف ومهجور 🏜️','لو يُحفر «بئر ماء» يرجع الماء للنهر ويرجع البط']);
+  if(has('طرق')&&!has('تركيب إنارات')&&L>=2) C.push(['dark','الشوارع مظلمة بالليل 🌑','نخاف نمشي بالليل — «تركيب إنارات» يريّحنا']);
+  if(has('بيوت')&&!has('بقالة')) C.push(['shop','ما فيه بقالة قريبة 🛒','نروح بعيد عشان نشتري — نبي «بقالة» في الحي']);
+  if(has('بيوت')&&!has('مسجد')) C.push(['mosque','نصلي بعيد 🕌','الحي يحتاج «مسجد» قريب من البيوت']);
+  if(E.ripeFields(s)>=2) C.push(['crop','المحصول ينتظر الحصاد 🧺','الحقول نضجت — احصدها قبل ما يفوتك']);
+  if(s.bld.filter(b=>E.ready(s,b)).length>=3) C.push(['collect','المحلات تنتظر 💰','أصحاب المحلات يقولون: دخلنا جاهز، تعال حصّله']);
+  const nb=s.bld.filter(b=>b.st==='done'&&b.t1>S.t-DAY&&b.t1<=S.t); if(nb.length) T.push(['new'+nb[0].n,'شكراً على «'+E.bn(nb[0].n)+'» 🌹','أهل الحي فرحانين بالمبنى الجديد — الله يعطيك العافية يا عمدة']);
+  if(has('مسجد')) T.push(['tmosque','جزاك الله خير 🤲','المسجد قريب منّا والحمد لله، صرنا نصلي جماعة']);
+  if(has('شبكة مياه')||(S.cities[s.city].bld.some(b=>b.n==='محطة تحلية المياه'&&b.st==='done'))) T.push(['triver','النهر رجع يجري 🦆','البط والوز رجعوا للنهر، والمكان صار حلو']);
+  if(has('حديقة الحي')) T.push(['tpark','الحديقة روعة 🌳','عيالنا يلعبون في الحديقة كل عصر']);
+  let pool=(r()<.6&&C.length?C:(T.length?T:C)); if(pool.length>1) pool=pool.filter(x=>x[0]!==s.lastRes); if(!pool.length) return; const [k,title,body]=pool[Math.floor(r()*pool.length)]; s.lastRes=k;
+  E.mail(s,{cat:'res',kind:C.some(x=>x[0]===k)?'شكوى':'شكر',title,body}); }
+const mukh = n=>n===1?'مخالفة واحدة':n===2?'مخالفتان':n<=10?ar(n)+' مخالفات':ar(n)+' مخالفة';
+function cityMail(c,r){ const parts=E.cityIncomeParts(c); const tot=parts.reduce((a,p)=>a+p.v,0);
+  if(parts.length) E.cmail(c,{cat:'co',title:'🏢 دخل الشركات والمرافق: '+ar(tot)+' '+E.T('cur'),body:parts.map(p=>E.bn(p.n)+' '+ar(p.v)).join(' · ')});
+  const sh=parts.find(p=>p.n==='ساهر'); if(sh){ E.cmail(c,{cat:'saher',title:'🚨 ساهر: '+mukh(sh.v),body:'رصدت كاميرات ساهر '+mukh(sh.v)+' سرعة في المدينة، وغراماتها لصندوق المدينة'});
+    E.cityHoods(c).forEach(s=>{ if(!E.has(s,'إشارات')) return; const n=1+(r()<.4?1:0); E.mail(s,{cat:'saher',title:'🚨 ساهر رصد '+mukh(n)+' في حيّك',body:'سيارة تجاوزت السرعة عند إشارات الحي — الغرامة تذهب لصندوق المدينة'}); }); }
+  const pk=parts.find(p=>p.n==='رسوم المواقف'); if(pk) E.cmail(c,{cat:'saher',title:'🅿️ رسوم المواقف: '+ar(pk.v),body:'مخالفات ورسوم الوقوف في مواقف الأحياء'});
+  const has=n=>c.bld.some(b=>b.n===n&&b.st==='done'); const C=[], T=[];
+  if(!has('طريق سريع')) C.push(['الطرق بين الأحياء ترابية','أهل الأحياء يشتكون الغبار في الطريق للمدينة — «طريق سريع» يحل المشكلة']);
+  if(!has('محطة تحلية المياه')) C.push(['الماء قليل في الصيف','«محطة تحلية المياه» تروي المدينة وتحيي الأنهار']);
+  if(!has('مستشفى')&&E.cityStage(c)>=2) C.push(['المستشفى بعيد','المرضى يسافرون للعلاج — المدينة تحتاج «مستشفى»']);
+  if(!has('سلل مهملات')) C.push(['النظافة','الشوارع تحتاج «سلل مهملات»']);
+  const nb=c.bld.filter(b=>b.st==='done'&&b.t1>S.t-DAY); if(nb.length) T.push(['شكراً للأمانة 🌹','أهل المدينة يشكرون الأمين على «'+E.bn(nb[0].n)+'»']);
+  const isC=r()<.55&&C.length||!T.length; let pool=isC?C:T; if(pool.length>1) pool=pool.filter(x=>x[0]!==c.lastRes); if(pool.length){ const [t,b]=pool[Math.floor(r()*pool.length)]; c.lastRes=t; E.cmail(c,{cat:'res',kind:isC?'شكوى':'شكر',title:t,body:b}); } }
 E.news = (txt,city)=>{ S.news.unshift({t:S.t,txt,city}); if(S.news.length>60) S.news.length=60; };
 E.logAct = (who,txt)=>{ S.log.unshift({t:S.t,who,txt}); if(S.log.length>300) S.log.length=300; };
-E.notify = (s,n)=>{ n.id=S.seq++; n.t=S.t; s.notif.push(n); s.inbox.unshift({...n}); if(s.inbox.length>80) s.inbox.length=80; };
+E.notify = (s,n)=>{ n.id=S.seq++; n.t=S.t; s.notif.push(n); s.inbox.unshift({...n,cat:'notif'}); if(s.inbox.length>80) s.inbox.length=80; };
 
 // ---------- البنّاؤون والمباني ----------
 E.builders = s=>{ const L=E.lvlOf(s); let n = L>=4?4:(L>=2?3:2); if(s.helps.extra && s.helps.extra.until>S.t) n*=2; return n; };
@@ -365,13 +398,15 @@ E.cityBuild = (c,def)=>{ const w=E.cityCan(c,def); if(w) return w; c.fund-=def.p
 function cityFreeSpot(c,sz){ const occ={}; c.bld.filter(b=>b.sz).forEach(b=>{for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) occ[(b.x+i)+','+(b.y+j)]=1;});
   const C=[]; for(let y=0;y<=10-sz;y++)for(let x=0;x<=10-sz;x++) C.push([x,y,Math.hypot(x+sz/2-5,y+sz/2-5)]); C.sort((a,b)=>a[2]-b[2]);
   for(const [x,y] of C){ let ok=true; for(let i=0;i<sz&&ok;i++)for(let j=0;j<sz;j++) if(occ[(x+i)+','+(y+j)]) {ok=false;break;} if(ok) return [x,y]; } return [0,0]; }
-E.cityIncome = c=>{ let tot=0; const hoods=E.cityHoods(c);
+// دخل المدينة مفصّلاً حسب المصدر (يُعرض في صندوق بريد المدينة)
+E.cityIncomeParts = c=>{ const parts=[]; const hoods=E.cityHoods(c);
   const elec=S.set.elecShare*(c.bld.some(b=>b.n==='شركة الكهرباء'&&b.st==='done')?2:1)/100;
-  tot+=Math.round(elec*hoods.reduce((a,s)=>a+E.consOf(s),0)*1.1);
+  const ev=Math.round(elec*hoods.reduce((a,s)=>a+E.consOf(s),0)*1.1); if(ev) parts.push({n:'حصة الكهرباء من الأحياء',v:ev});
   for(const b of c.bld){ if(b.st!=='done') continue; const I=CITYN[b.n].inc; let v=I.base;
     if(I.per){ const k=hoods.filter(s=>I.has.some(n=>E.has(s,n))).length; v+=I.per*Math.floor(k/I.div); }
-    if(I.thufri && (E.wd(E.today())===4||E.wd(E.today())===5)) v*=2; tot+=v; }
-  return tot; };
+    if(I.thufri && (E.wd(E.today())===4||E.wd(E.today())===5)) v*=2; if(v) parts.push({n:b.n,v}); }
+  return parts; };
+E.cityIncome = c=>E.cityIncomeParts(c).reduce((a,p)=>a+p.v,0);
 E.transfer = (s,amt)=>{ amt=Math.floor(amt); const c=S.cities[s.city]; if(!c.woke) return 'المدينة نائمة'; if(amt<1||amt>s.bal) return 'المبلغ غير صحيح';
   s.bal-=amt; c.fund+=amt; s.xfer+=amt; s.xferRem=(s.xferRem||0)+amt; const pts=Math.floor(s.xferRem/10); s.xferRem-=pts*10; s.pts+=pts; E.levelCheck(s);
   E.news('حي '+ar(s.hay)+' حوّل '+fmt(amt)+' لصندوق المدينة',s.city); return ''; };
@@ -434,11 +469,11 @@ function endOfDay(d){ // d = اليوم المنتهي
   for(const c of S.cities){ // دخل المدينة: يُحصَّل يومياً وإلا ضاع
     if(c.woke){ const a=c.amin!=null?S.st[c.amin]:null; if(c.pend && a && !a.ai) E.news('ضاع دخل مدينة '+c.name+' أمس — لم يُحصَّل',c.id); c.pend=E.cityIncome(c);
       // جامع الحي: +١٠ لصندوق المدينة كل جمعة
-      if(E.wd(d+1)===5) E.cityHoods(c).forEach(s=>{ if(E.has(s,'جامع الحي')) c.fund+=10; }); }
+      if(E.wd(d+1)===5) E.cityHoods(c).forEach(s=>{ if(E.has(s,'جامع الحي')) c.fund+=10; }); cityMail(c,r); }
   }
   const nd=d+1;
   syncNasheet(nd);
-  for(const s of S.st){ if(s.ai) aiDay(s,r); s.used=0; s.usedAmin=0; }
+  for(const s of S.st){ if(s.ai) aiDay(s,r); else { if(s.collected.day===d&&s.collected.amt) E.mail(s,{cat:'inc',title:'💰 دخل حيّك يوم '+E.dateLabel(d)+': '+ar(s.collected.amt)+' '+E.T('cur'),body:'حصّلته من مباني الحي (حد السوق '+ar(S.set.marketCap)+' في اليوم)'}); residentMail(s,r); } s.used=0; s.usedAmin=0; }
   for(const c of S.cities){
     if(!c.woke && E.l3Count(c)>=Math.ceil(E.cityHoods(c).length/2)){
       c.woke=S.t; const first=!S.wokeFirst; S.wokeFirst=true; if(first) c.fund+=S.set.firstCityBonus;

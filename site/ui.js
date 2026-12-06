@@ -49,12 +49,26 @@ function hud(){
   $('#hudTime').textContent=aminMode?'وقت مدينتك: '+ar(Math.max(0,S().set.aminLimit-Math.floor(m.usedAmin/60)))+' د':'باقي لك اليوم '+ar(left)+' د';
   $('#aminBtn').style.display=isAmin&&visit==null?'inline-flex':'none'; $('#aminBtn').textContent=aminMode?'🏠 حيّي':'🔑 الأمانة';
   $('#hud').classList.toggle('woty', c.woty===m.id && visit==null);
-  const n=m.notif.length; $('#bellN').hidden=!n; $('#bellN').textContent=ar(n);
+  const n=E.unread(m); $('#bellN').hidden=!n; $('#bellN').textContent=ar(Math.min(99,n));
   $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  const chalDot=S().set.chalOn && !(m.chal.day===E.today()&&m.chal.res); const cb=$('#nav button[data-tab=chal] span'); cb.textContent='التحدي'+(chalDot?' •':'');
+  const chalDot=S().set.chalOn && !(m.chal.day===E.today()&&m.chal.res); const cbt=$('#nav button[data-tab=chal]'); let dt=cbt.querySelector('.dot'); if(chalDot&&!dt){ dt=document.createElement('i'); dt.className='dot'; cbt.appendChild(dt); } if(!chalDot&&dt) dt.remove();
 }
 $('#aminBtn').onclick=()=>{ aminMode=!aminMode; tab='city'; render(); if(aminMode) U.toast('وضع الأمانة: تدير مدينتك بوقت مستقل عن وقت حيّك'); };
-$('#bell').onclick=()=>{ const s=me(); U.sheet('صندوق الإشعارات', s.inbox.length? s.inbox.slice(0,40).map(n=>'<div class="card" style="margin-bottom:8px"><b>'+esc(n.title)+'</b><span class="small muted">'+esc(n.body||'')+'</span><span class="small muted">'+E.dateLabel(E.dayOf(n.t))+' · '+E.clock(n.t)+'</span></div>').join('') : '<p class="muted">لا إشعارات بعد.</p>'); };
+// صندوق البريد: الحي (إشعارات، رسائل السكان، الدخل، ساهر) والمدينة (دخل الشركات، ساهر، شكاوى وشكر)
+let mailTab='hay', mailCat='all';
+const MAILCAT={notif:['🔔','إشعار'],res:['💬','السكان'],inc:['💰','الدخل'],saher:['🚨','ساهر'],co:['🏢','الشركات']};
+function mailSheet(){ const s=me(), c=E.city(s.city); const seenH=s.mailSeen||-1, seenC=s.cmailSeen||-1;
+  const list=mailTab==='hay'?s.inbox:(c.inbox||[]); const seen=mailTab==='hay'?seenH:seenC;
+  const cats=mailTab==='hay'?['all','res','inc','saher','notif']:['all','co','saher','res'];
+  const uH=s.inbox.filter(m=>m.t>seenH).length, uC=(c.inbox||[]).filter(m=>m.t>seenC).length;
+  const items=list.filter(m=>mailCat==='all'||(m.cat||'notif')===mailCat).slice(0,50);
+  const html='<div class="mTabs"><button class="'+(mailTab==='hay'?'b-cu':'b-line')+'" data-mt="hay">🏠 حيّي'+(uH?' ('+ar(uH)+')':'')+'</button><button class="'+(mailTab==='city'?'b-cu':'b-line')+'" data-mt="city">🏙️ مدينة '+esc(c.name)+(uC?' ('+ar(uC)+')':'')+'</button></div>'+
+    '<div class="mChips">'+cats.map(k=>'<button class="'+(mailCat===k?'b-gr':'b-line')+'" data-mc="'+k+'">'+(k==='all'?'الكل':MAILCAT[k][0]+' '+MAILCAT[k][1])+'</button>').join('')+'</div>'+
+    (items.length?items.map(m=>{ const k=MAILCAT[m.cat||'notif']||MAILCAT.notif; return '<div class="mItem'+(m.t>seen?' new':'')+'"><i>'+k[0]+'</i><div style="flex:1"><b>'+esc(m.title)+(m.cat==='res'&&m.kind?'<span class="mTag">'+esc(m.kind)+'</span>':'')+'</b><span class="small muted">'+esc(m.body||'')+'</span><div class="small muted">'+E.dateLabel(E.dayOf(m.t))+' · '+E.clock(m.t)+'</div></div></div>'; }).join(''):'<p class="muted">'+(mailTab==='city'&&!c.woke?'المدينة نائمة — بريدها يبدأ إذا استيقظت.':'لا رسائل هنا بعد.')+'</p>');
+  U.sheet('📬 صندوق البريد',html,b=>{ b.querySelectorAll('[data-mt]').forEach(x=>x.onclick=()=>{ markSeen(); mailTab=x.dataset.mt; mailCat='all'; mailSheet(); }); b.querySelectorAll('[data-mc]').forEach(x=>x.onclick=()=>{ mailCat=x.dataset.mc; mailSheet(); }); });
+  // يُحسب مقروءاً بعد فتحه
+  setTimeout(markSeen,1500); function markSeen(){ if(mailTab==='hay') s.mailSeen=E.now(); else s.cmailSeen=E.now(); E.save(); hud(); } }
+$('#bell').onclick=()=>{ mailTab='hay'; mailCat='all'; mailSheet(); };
 
 // ---------- الخطوة التالية + شريط الأخبار ----------
 function nextStep(){
@@ -115,6 +129,7 @@ function tap(x,y){
     if(plantMode){ const [gx,gy]=R.inv(x,y); if(E.unplantAt(s,gx,gy)){ U.toast('شلت النبتة'); } else { const w=E.plant(s,plantMode,gx,gy); if(w) return U.toast(w); const p=R.toScreen(gx,gy,4); R.burst(p[0],p[1],8); } E.save(); plantBanner(); return; }
     if(h.kind==='bubble'){ const why=E.canAct(s); if(why) return U.toast(why); const r=E.collect(s,h.b); if(r.err) return U.toast(r.err); R.fly(x,y,...balPos(),Math.min(6,Math.ceil(r.amt)+1),()=>{},R.PRODUCT[h.b.n]); R.floatText(x,y-20,'+'+ar(r.amt)); U.toast('+'+ar(r.amt)+' '+E.T('curs')+(r.pt?' · +'+ar(r.pt)+' نقطة تحصيل اليوم':'')); E.save(); hud(); updCollect(); nextStep(); return; }
     if(h.kind==='bld'){ if(moveMode) return pickMove(h.b); bldInfo(s,h.b,false); return; }
+    if(h.kind==='mail'){ mailTab='hay'; mailCat='all'; mailSheet(); return; }
     if(h.kind==='hut'){ U.sheet('كوخ البنّائين', builderList(s)); return; }
     if(h.kind==='road'){ const inf=s.bld.filter(b=>!b.sz); U.sheet('شبكات الحي ومرافقه', inf.length?inf.map(b=>'<div class="card" style="margin-bottom:8px"><b>'+esc(E.bn(b.n))+'</b><span class="small">'+(b.st==='build'?'يُبنى — باقي '+E.dur(b.t1-E.now()):'مكتمل ✓')+'</span><span class="small muted">'+esc(E.HAYN[b.n].why)+'</span></div>').join(''):'<p class="muted">لا شبكات بعد. الطرق والأرصفة والإنارات تُبنى حول حيّك كله وتظهر على الطريق المحيط به.</p>'); return; }
   } else { // المدينة
