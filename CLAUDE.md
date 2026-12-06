@@ -13,6 +13,7 @@
   - `index.tpl.html` القالب؛ شغّل `python3 build_site.py` لتوليد `site/index.html` (يحقن الشعار من `mark.svg.txt`).
   - `data.js` البيانات (الطلاب، المباني، البنود). `engine.js` منطق اللعبة والحالة (ساعة اللعبة والسرعات، طلاب آليون، مزامنة «نشيط» بتأخير يومين، سقف السوق ١٨، البنّاؤون، المساعدات، الانتخابات، مراحل المدينة، التحدي، الإشعارات).
   - `render.js` العرض ثلاثي الأبعاد بـ Three.js r128 (`three.min.js` + `GLTFLoader.js`): الألوان تحوَّل لخطي `lin()` مع NoToneMapping وظلال PCFSoft. `AM` يربط مباني الإكسل بنماذج ثلاثية الأبعاد.
+  - طابع العرض «مزرعة سعيدة»: تظليل كرتوني (`MeshToonMaterial` + `TOON`) حتى للمجسمات الجاهزة (`toonify`)، كاميرا شبه متساوية القياس بعدسة ضيقة (`FOV`/`FK`)، مرج ممتد بدل الجزيرة العائمة، أرض البناء عشب مربعات وتحت المبنى قاعدة تراب، ومحيط ريفي ديكوري (`farmSurround`: بركة وحقول وقش). كله مشهد فقط بلا أثر على الأرقام.
   - `ui.js` الواجهة واللمس/السحب والتكبير. `admin.js` لوحة المعلم والمشرف.
   - `assets/{med,city,kn}/*.json` نماذج glTF مضمَّنة (data URIs) محفوظة بامتداد .json لأن الاستضافة لا تخدم .glb/.bin. المصادر: KayKit City Builder Bits وMedieval Hexagon وKenney Starter Kit City Builder، كلها CC0 (السطر الدال على المصدر موجود في الصفحة).
 - `excel/` مولّد الإكسل: `content.py` (المحتوى) + `build.py` (التنسيق) + `quran_q.py`. التشغيل: `cd excel && python3 build.py` ← `excel/out/`. يحتاج `pip install openpyxl`.
