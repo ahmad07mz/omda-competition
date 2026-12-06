@@ -162,7 +162,7 @@ E.whyNot = (s,x,y,sz,ignore,n)=>{ const G=E.grid(s);
   if(E.needsRoad(n)&&!E.onRoad(s,x,y,sz)) return 'المصنع لازم يطل على شارع للشحن'; return ''; };
 E.fits = (s,x,y,sz,ignore,n)=>!E.whyNot(s,x,y,sz,ignore,n);
 E.edgeMark = (s,b)=>{ const G=E.grid(s); b.rx=b.x>=G?b.x-G:null; b.ry=b.y>=G?b.y-G:null; };
-E.edgeFollow = s=>{ const G=E.grid(s); for(const b of s.bld){ if(b.rx!=null) b.x=G+b.rx; if(b.ry!=null) b.y=G+b.ry; } };
+E.edgeFollow = s=>{ const G=E.grid(s); for(const b of s.bld){ if(b.rx!=null) b.x=G+b.rx; if(b.ry!=null) b.y=G+b.ry; } for(const f of (s.fields||[])){ if(f.rx!=null) f.x=G+f.rx; if(f.ry!=null) f.y=G+f.ry; } };
 // تطوير المباني الزراعية وتكبيرها (مرتان): كل تطوير يكبّرها مربعاً ويزيد دخلها نصف دخلها الأصلي
 E.upCost = b=>Math.round(HAYN[b.n].p*((b.up||0)?1:.6));
 E.upSpot = (s,b)=>{ const nz=b.sz+1; for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]) if(!E.whyNot(s,b.x+dx,b.y+dy,nz,b,b.n)) return [b.x+dx,b.y+dy]; return null; };
@@ -220,7 +220,7 @@ E.plantSpot = (s,x,y)=>{ const G=E.grid(s); if(x<0||y<0||x>=G||y>=G) return 'خ�
   if((s.deco||[]).some(d=>Math.hypot(d.x-x,d.y-y)<.3)) return 'فيه زرع هنا'; return ''; };
 E.plant = (s,k,x,y)=>{ if(E.plantLeft(s,k)<=0) return 'خلصت الكمية'; x=Math.floor(x*2)/2+.25; y=Math.floor(y*2)/2+.25; const w=E.plantSpot(s,x,y); if(w) return w; (s.deco=s.deco||[]).push({k,x,y}); return ''; };
 E.unplantAt = (s,x,y)=>{ const d=s.deco||[]; let bi=-1, bd=.35; d.forEach((p,i)=>{ const q=Math.hypot(p.x-x,p.y-y); if(q<bd){ bd=q; bi=i; } }); if(bi<0) return false; d.splice(bi,1); return true; };
-E.clearDeco = (s,x,y,sz)=>{ if(s.deco) s.deco=s.deco.filter(d=>!(d.x>=x&&d.x<x+sz&&d.y>=y&&d.y<y+sz)); };
+E.clearDeco = (s,x,y,sz)=>{ if(s.deco) s.deco=s.deco.filter(d=>!(d.x>=x&&d.x<x+sz&&d.y>=y&&d.y<y+sz)); if(s.fields) s.fields=s.fields.filter(f=>!(f.x>=x&&f.x<x+sz&&f.y>=y&&f.y<y+sz)); };
 E.startMove = (s,b,x,y)=>{
   if(b.st!=='done') return 'المبنى غير جاهز للنقل';
   if(E.moving(s)>=S.set.movers) return 'فريق النقل مشغول بمبنيين';
@@ -229,6 +229,30 @@ E.startMove = (s,b,x,y)=>{
   if(s.bal<cost) return 'النقل يكلّف '+fmt(cost)+' — رصيدك لا يكفي';
   s.bal-=cost; E.clearDeco(s,x,y,b.sz); b.st='move'; b.fx=b.x; b.fy=b.y; b.x=x; b.y=y; E.edgeMark(s,b); b.t0=S.t; b.t1=S.t+def.h*HOUR/4; return '';
 };
+// ---------- حقول الأطراف: يحرثها العمدة حول حيّه بطريقته، تنضج كل يوم ويُحصد محصولها للمخزن ----------
+// القمح والخضار والفواكه غذاء (لمحل الفواكه والمخبز وصندوق المدينة)، والبرسيم علف للحيوانات
+E.CROPS = [ {k:'wheat',n:'قمح',em:'🌾',by:['مزرعة']}, {k:'veg',n:'خضار',em:'🥕',by:['مزرعة']}, {k:'fruit',n:'فواكه',em:'🍎',by:['مشتل','مزرعة نخيل']}, {k:'fodder',n:'برسيم (علف)',em:'🌿',by:['حضيرة أبقار وأغنام','حضيرة دجاج']} ];
+E.PLOW = 3; E.STORE_MAX = 30;
+E.cropOpen = (s,k)=>{ const c=E.CROPS.find(x=>x.k===k); return !!c&&c.by.some(n=>E.has(s,n)); };
+E.fieldCap = s=>s.bld.filter(b=>E.isAgri(b.n)&&(b.st==='done'||b.st==='up'||b.st==='move')).reduce((a,b)=>a+4+2*(b.up||0),0);
+E.fieldAt = (s,x,y)=>(s.fields||[]).find(f=>f.x===x&&f.y===y);
+E.fieldSpot = (s,x,y)=>{ if(!E.inEdge(s,x,y)) return 'الحقول في أطراف الحي (خارج الطريق المحيط)'; const G=E.grid(s), L=E.streetLines(G); if((x<0||x>=G)&&L.includes(y)||(y<0||y>=G)&&L.includes(x)) return 'لا حقل أمام البوابة';
+  if(E.occupied(s)[x+','+y]) return 'هنا مبنى'; return ''; };
+E.plow = (s,k,x,y)=>{ x=Math.floor(x); y=Math.floor(y); if(!E.cropOpen(s,k)) return 'هذا المحصول يُفتح بمبنى زراعي'; const f=E.fieldAt(s,x,y);
+  if(f){ if(f.k===k) return 'الحقل مزروع '+E.CROPS.find(c=>c.k===k).n; f.k=k; f.t0=S.t; return ''; }
+  const w=E.fieldSpot(s,x,y); if(w) return w; if((s.fields||[]).length>=E.fieldCap(s)) return 'بلغت حد حقولك ('+ar(E.fieldCap(s))+') — كل مبنى زراعي يعطيك ٤ حقول وكل تطوير ٢';
+  if(s.bal<E.PLOW) return 'الحرث يكلّف '+ar(E.PLOW)+' — رصيدك لا يكفي'; s.bal-=E.PLOW; const G=E.grid(s); (s.fields=s.fields||[]).push({x,y,k,t0:S.t,rx:x>=G?x-G:null,ry:y>=G?y-G:null}); return ''; };
+E.unplow = (s,x,y)=>{ const i=(s.fields||[]).findIndex(f=>f.x===Math.floor(x)&&f.y===Math.floor(y)); if(i<0) return false; s.fields.splice(i,1); return true; };
+E.fieldRipe = f=>Math.min(1,(S.t-f.t0)/DAY);
+E.store = s=>(s.store=s.store||{wheat:0,veg:0,fruit:0,fodder:0});
+E.harvest = (s,only)=>{ const st=E.store(s); let n=0; for(const f of (s.fields||[])){ if(only&&f!==only) continue; if(E.fieldRipe(f)<1) continue; if(st[f.k]>=E.STORE_MAX) continue; st[f.k]++; f.t0=S.t; n++; } return n; };
+E.ripeFields = s=>(s.fields||[]).filter(f=>E.fieldRipe(f)>=1).length;
+E.foodOf = s=>{ const st=E.store(s); return st.wheat+st.veg+st.fruit; };
+// إرسال الغذاء للمدينة: كل وحدة قمح أو خضار أو فواكه = دينار لصندوق المدينة
+E.sendFood = s=>{ const st=E.store(s), n=E.foodOf(s); if(!n) return 0; st.wheat=st.veg=st.fruit=0; E.city(s.city).fund+=n; return n; };
+// زيادة الدخل من المخزن عند التحصيل: محل الفواكه يأخذ ٢ خضار/فواكه (+٢)، والمخبز ٢ قمح (+١)، والحظيرة ١ علف (+١)
+E.feedBonus = (s,b,take)=>{ const st=E.store(s); let need=null; if(b.n==='محل فواكه وخضار') need=[['veg','fruit'],2,2]; else if(b.n==='مخبز') need=[['wheat'],2,1]; else if(/حضيرة/.test(b.n)) need=[['fodder'],1,1]; if(!need) return 0;
+  const [ks,q,bonus]=need; if(ks.reduce((a,k)=>a+st[k],0)<q) return 0; if(take){ let r=q; for(const k of ks.slice().sort((a,c)=>st[c]-st[a])){ const t=Math.min(r,st[k]); st[k]-=t; r-=t; } } return bonus; };
 // ---------- الدخل (مثل المزرعة: ينضج ثم يُقطف) ----------
 E.incOf = (s,b)=>{ const def=HAYN[b.n]; let v=def.inc; if(!v) return 0; v+=Math.round(def.inc*.5*(b.up||0)); if(SHOPS.includes(b.n) && !E.has(s,'بيوت')) v=v/2; return v; };
 E.ready = (s,b)=>b.st==='done' && E.incOf(s,b)>0 && b.cyc!=null && S.t-b.cyc>=DAY;
@@ -238,11 +262,11 @@ E.collect = (s,b)=>{
   if(!E.ready(s,b)) return {err:'لم ينضج بعد'};
   const left=E.capLeft(s); if(left<=0) return {err:'بلغت حد السوق اليوم ('+ar(S.set.marketCap)+') — حصّل الباقي غداً'};
   const d=E.today(); if(s.collected.day!==d) s.collected={day:d,amt:0,pt:false};
-  const amt=Math.min(left, E.incOf(s,b)); s.bal+=amt; s.collected.amt+=amt; b.cyc=S.t;
+  const amt=Math.min(left, E.incOf(s,b)+(s.ai?0:E.feedBonus(s,b,true))); s.bal+=amt; s.collected.amt+=amt; b.cyc=S.t;
   let pt=0; if(!s.collected.pt){ s.collected.pt=true; const v=E.val('collect',d); s.pts+=v.p; pt=v.p; E.levelCheck(s); }
   return {amt,pt};
 };
-E.collectAll = s=>{ let a=0,p=0; for(const b of s.bld){ if(E.ready(s,b)){ const r=E.collect(s,b); if(r.err) break; a+=r.amt; p+=r.pt; } } return {amt:a,pt:p}; };
+E.collectAll = s=>{ let a=0,p=0; const h=E.harvest(s); for(const b of s.bld){ if(E.ready(s,b)){ const r=E.collect(s,b); if(r.err) break; a+=r.amt; p+=r.pt; } } return {amt:a,pt:p,h}; };
 E.consOf = s=>s.bld.filter(b=>b.st!=='build').reduce((a,b)=>a+(HAYN[b.n].cons||0),0);
 E.dailyIncome = s=>Math.min(S.set.marketCap, s.bld.filter(b=>b.st==='done').reduce((a,b)=>a+E.incOf(s,b),0));
 E.people = s=>(E.has(s,'بيوت')?10:0) + s.bld.filter(b=>b.st==='done').length*2;

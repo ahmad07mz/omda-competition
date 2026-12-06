@@ -419,7 +419,7 @@ function edgeBand(GG){ const g=new T.Group(); const a=-6, b=GG+6, wm=mtex('wood'
 function farmSurround(r,a,b,seed,k=1,wet=2,s=null){ SUR=[]; const g=new T.Group(); const L=b-a;
   const rx=a-3.4*k; g.add(river(rx,a-16*k,b+16*k,1.6*k,.8*k,seed%7+1,a+L*.5,wet));
   // ممر ترابي من الطريق المحيط إلى الجسر (لا يمر تحت مزارع الأطراف)
-  { const z=a+L*.5, x1=s?-1.3:a, occ=s?E.occupied(s):{}; for(let x=rx+1;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(z)]) continue; const pth=Box(.52,.012,.5*k,mtex('path',TX.path()),x+.25,0,z); pth.castShadow=false; g.add(pth); }
+  { const z=a+L*.5, x1=s?-1.3:a, occ=s?E.occupied(s):{}; if(s) (s.fields||[]).forEach(f=>occ[f.x+','+f.y]=1); for(let x=rx+1;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(z)]) continue; const pth=Box(.52,.012,.5*k,mtex('path',TX.path()),x+.25,0,z); pth.castShadow=false; g.add(pth); }
     // قناة الماء من النهر إلى الحي بعد «شبكة مياه»
     if(wet>=2&&s){ const cz=z+.55; for(let x=rx+.6;x<x1;x+=.5){ if(occ[Math.floor(x)+','+Math.floor(cz)]) continue; g.add(Box(.52,.03,.22,mtex('water',TX.water(),{color:'#BFE8FF'}),x+.25,0,cz),Box(.52,.05,.04,mat('#B9B2A6'),x+.25,0,cz-.13),Box(.52,.05,.04,mat('#B9B2A6'),x+.25,0,cz+.13)); } } }
   g.add(forest(a-1*k,a-11*k,b+1*k,a-3.2*k,Math.round(110*k*.9),k,seed));
@@ -438,6 +438,16 @@ function island(x0,x1,topMat){ // مرج أخضر ممتد حتى الأفق (ب
 // ---------- الزرع الموزّع ----------
 function rose(seed=0){ const g=new T.Group(); g.add(Sph(.075,mat('#3E8E2E'),0,.07,0,1.2,.8,1.2)); const cs=['#E8263A','#FF6B8A','#E8263A','#FFFFFF']; const c=cs[seed%4];
   for(let i=0;i<5;i++){ const a=i/5*6.28+seed; g.add(Sph(.026,mat(c),Math.cos(a)*.055,.12+(i%2)*.02,Math.sin(a)*.055)); } return g; }
+// حقل الأطراف: تربة محروثة ومحصول يكبر حتى ينضج (قمح، خضار، فواكه، برسيم)
+function cropTile(f,i,live=true){ const g=new T.Group(); const soil=Box(.94,.05,.94,mtex('tilled',TX.tilled()),.5,0,.5); soil.castShadow=false; g.add(soil); const cg=new T.Group(); g.add(cg); const r=E.rng(i*31+7);
+  if(f.k==='wheat'){ const gm=mat('#E8C14A'), sm=mat('#C9A23A'); for(let a=0;a<4;a++) for(let b=0;b<4;b++){ const x=.17+a*.22+(r()-.5)*.05, z=.17+b*.22+(r()-.5)*.05; cg.add(Cyl(.012,.014,.32,sm,x,.05,z,5),Sph(.03,gm,x,.39,z,.8,1.6,.8,6)); } }
+  else if(f.k==='veg'){ for(let a=0;a<3;a++) for(let b=0;b<4;b++){ const x=.2+a*.3, z=.15+b*.23; cg.add(Sph(.07,mat(['#4FA83A','#5DB040','#3F8F35'][(a+b)%3]),x,.06,z,1,.7,1,7)); if((a+b)%2) cg.add(Sph(.035,mat('#F28C28'),x+.05,.05,z,1,1,1,6)); } }
+  else if(f.k==='fruit'){ for(const [x,z] of [[.27,.27],[.73,.73],[.27,.73],[.73,.27]]){ cg.add(Cyl(.025,.03,.22,mat('#8A5A35'),x,.05,z,6),Sph(.15,mat('#4FA83A'),x,.34,z,1,.85,1,8)); for(let q=0;q<3;q++){ const a=q*2.1+r(); cg.add(Sph(.032,mat(i%2?'#E8463A':'#F2A33A'),x+Math.cos(a)*.12,.34+(q-1)*.05,z+Math.sin(a)*.12,1,1,1,6)); } } }
+  else { for(let a=0;a<4;a++) for(let b=0;b<4;b++) cg.add(Sph(.075,mat(['#6CC04A','#5DB040'][(a+b)%2]),.14+a*.24,.05,.14+b*.24,1,.6,1,6)); }
+  const spr=live?signSprite(E.CROPS.find(c=>c.k===f.k).em,'#2F6B57','#FFF6E2',.22):null; if(spr){ spr.position.set(.5,.75,.5); spr.visible=false; g.add(spr); }
+  const upd=()=>{ const k=E.fieldRipe(f); cg.scale.set(.6+.4*k,.15+.85*k,.6+.4*k); cg.position.set(.5*(1-(.6+.4*k)),0,.5*(1-(.6+.4*k))); if(spr) spr.visible=k>=1; };
+  upd(); if(live){ g.userData.anim=t=>{ if(((t/500)|0)%2===0) upd(); }; g.userData.pick={kind:'field',f}; }
+  g.position.set(f.x,0,f.y); return g; }
 function plantObj(k,i){ if(k==='rose'){ const r=rose(i); r.scale.setScalar(1.7); return r; } if(k==='tree'){ const t=tree(.75,'#4FA83A',i%3===0); return t; } if(k==='palm') return palm(.7); const f=flowers(i); f.scale.setScalar(1.6); return f; }
 function decoOf(s){ if(s.deco) return s.deco; if(!s.ai) return []; // أحياء الطلاب الآليين: توزيع تلقائي ثابت
   const r=E.rng(s.id*31+5), out=[], G=E.grid(s), occ=E.occupied(s); E.PLANTS.forEach(p=>{ if(!E.has(s,p.by)) return; for(let i=0,t=0;i<p.q&&t<200;t++){ const x=Math.floor(r()*G*2)/2+.25, y=Math.floor(r()*G*2)/2+.25; if(E.isStreet(s,Math.floor(x),Math.floor(y))||occ[Math.floor(x)+','+Math.floor(y)]||out.some(d=>Math.hypot(d.x-x,d.y-y)<.3)) continue; out.push({k:p.k,x,y}); i++; } }); return out; }
@@ -526,6 +536,8 @@ function buildHay(s,own){
   // كوخ البنّائين
   [['med/tent',.5,Gs+7.5,-1.5],['med/resource_lumber',.45,Gs+9.1,-1.7],['med/resource_stone',.35,Gs+9.0,-2.4],['med/wheelbarrow',.25,Gs+7.5,-2.5]].forEach(([f,w,x,z])=>{ const p=AF(f,w,x,z,0,.5); if(p) g.add(p); });
   const hut=houseUnit(.9,.7,.45,'#E9B97E','#F28C28'); hut.position.set(Gs+8.2,0,-2.1); hut.userData.pick={kind:'hut'}; g.add(hut); const hs=signSprite('كوخ البنّائين','#9B5B2E','#FFF6E2',.2); hs.position.set(Gs+8.2,1.05,-2.1); g.add(hs);
+  // حقول الأطراف
+  (s.fields||[]).forEach((f,i)=>g.add(cropTile(f,i,own)));
   // الزرع الموزّع
   decoOf(s).forEach((d,i)=>{ const o=plantObj(d.k,i); o.position.set(d.x,0,d.y); o.rotation.y=i*1.7; o.userData.sway=i; g.add(o); });
   // المباني
@@ -569,6 +581,7 @@ function hoodMini(s,size,padC=1.1,detail=false){ LOD=detail?1:.35; const g=new T
   const stM=paved?mtex('asphalt',TX.asphalt()):mtex('path',TX.path()); E.streetLines(Gs).forEach(Ln=>{ inner.add(Box(.96,.08,Gs,stM,Ln+.5,0,Gs/2),Box(Gs,.08,.96,stM,Gs/2,0,Ln+.5)); });
   const fc=E.has(s,'سور الحي')?mat('#FFFFFF'):mat('#FFF6E2'); for(const [x,z,w,d] of [[Gs/2,-.1,Gs+.2,.06],[Gs/2,Gs+.1,Gs+.2,.06],[-.1,Gs/2,.06,Gs+.2],[Gs+.1,Gs/2,.06,Gs+.2]]) inner.add(Box(w,.25,d,fc,x,0,z));
   for(const b of s.bld){ if(!b.sz) continue; const outside=b.x<0||b.y<0||b.x+b.sz>Gs||b.y+b.sz>Gs; if(outside&&(!detail||b.x<-o0||b.y<-o0||b.x+b.sz>Gs+o0||b.y+b.sz>Gs+o0)) continue; const m=detail?((b.st==='build'||b.st==='up')?construction(b.sz,false):model(b.n,b.sz,{})):miniProxy(b); m.position.set(b.x,.06,b.y); inner.add(m); }
+  (s.fields||[]).forEach((f,i)=>{ if(f.x<-o0||f.y<-o0||f.x>Gs+o0-1||f.y>Gs+o0-1) return; const o=cropTile(f,i,false); o.position.y=.06; inner.add(o); });
   decoOf(s).forEach((d,i)=>{ if(i%2&&!detail) return; const o=plantObj(d.k,i); o.position.set(d.x,.06,d.y); inner.add(o); });
   if(pad>1.5) inner.add(marginFarm(s,!detail));
   if(!s.bld.some(b=>b.sz)){ const rk=rock(4); rk.position.set(Gs/2,.06,Gs/2); inner.add(rk); }
@@ -813,9 +826,9 @@ function rebuild(){ focus={id:null};
   world=g; scene.add(g);
   g.traverse(o=>{ if(o.userData.anim) updaters.push(o.userData.anim); if(o.userData.sway!=null) updaters.push(t=>{ o.rotation.z=Math.sin(t/1100+o.userData.sway)*.03; }); if(o.userData.smoke){ const [x,y,z]=o.userData.smoke; for(let i=0;i<4;i++){ const p=new T.Mesh(new T.SphereGeometry(.08,10,8),new T.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.8,roughness:1})); o.add(p); smokes.push(p); updaters.push(t=>{ const k=(t/1700+i/4+x)%1; p.position.set(x+Math.sin(k*6+i)*.08,y+k*.9,z); p.scale.setScalar(.6+k*1.8); p.material.opacity=.85*(1-k); }); } } });
 }
-function keyOf(){ const S=E.get(); if(sceneSpec.type==='hay'){ const s=E.st(sceneSpec.sid); return 'h'+s.id+'|'+E.grid(s)+'|'+E.lvlOf(s)+'|'+s.hayName+'|'+(sceneSpec.own?1:0)+'|'+s.bld.map(b=>b.n+b.st+b.x+','+b.y).join(';')+'|'+(ghost&&ghost.move?ghost.move.uid:'')+'|'+(s.deco||[]).map(d=>d.k+d.x+','+d.y).join(';')+'|'+cityKey(E.city(s.city)); }
+function keyOf(){ const S=E.get(); if(sceneSpec.type==='hay'){ const s=E.st(sceneSpec.sid); return 'h'+s.id+'|'+E.grid(s)+'|'+E.lvlOf(s)+'|'+s.hayName+'|'+(sceneSpec.own?1:0)+'|'+s.bld.map(b=>b.n+b.st+b.x+','+b.y).join(';')+'|'+(ghost&&ghost.move?ghost.move.uid:'')+'|'+(s.deco||[]).map(d=>d.k+d.x+','+d.y).join(';')+'|'+(s.fields||[]).map(f=>f.k+f.x+','+f.y).join(';')+'|'+cityKey(E.city(s.city)); }
   return cityKey(E.city(sceneSpec.cid)); }
-function cityKey(c){ return 'c'+c.id+'|'+!!c.woke+'|'+c.amin+'|'+c.woty+'|'+c.bld.map(b=>b.n+b.st).join(';')+'|'+E.cityHoods(c).map(s=>s.bld.map(b=>b.st[0]+b.x+'.'+b.y).join('')+'/'+E.lvlOf(s)+s.hayName+'/'+(s.deco||[]).length).join(','); }
+function cityKey(c){ return 'c'+c.id+'|'+!!c.woke+'|'+c.amin+'|'+c.woty+'|'+c.bld.map(b=>b.n+b.st).join(';')+'|'+E.cityHoods(c).map(s=>s.bld.map(b=>b.st[0]+b.x+'.'+b.y).join('')+'/'+E.lvlOf(s)+s.hayName+'/'+(s.deco||[]).length+'/'+(s.fields||[]).length).join(','); }
 function updateGhost(){ if(ghostG){ scene.remove(ghostG); ghostG=null; } if(!ghost) return; const g=new T.Group(); const tm=new T.MeshBasicMaterial({color:ghost.ok?0x7CC24A:0xE8463A,transparent:true,opacity:.55}); const t=new T.Mesh(new T.BoxGeometry(ghost.sz,.1,ghost.sz),tm); t.position.set(ghost.sz/2,.06,ghost.sz/2); g.add(t);
   const m=model(ghost.def.n,ghost.sz,{}); m.traverse(o=>{ if(o.material&&!Array.isArray(o.material)){ o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=.7; } }); g.add(m); g.position.set(ghost.x,0,ghost.y); ghostG=g; scene.add(g);
   // شبكة إرشادية

@@ -20,7 +20,7 @@ U.sheet=(title,html,after)=>{ $('#shT').textContent=title; $('#shB').innerHTML=h
 U.close=()=>{ $('#sheet').classList.remove('on'); $('#scrim').style.display='none'; };
 $('#shX').onclick=U.close; $('#scrim').onclick=U.close;
 const me=()=>E.me();
-let tab='hay', visit=null, aminMode=false, moveMode=false, plantMode=null;
+let tab='hay', visit=null, aminMode=false, moveMode=false, plantMode=null, fieldMode=null;
 
 // ---------- التنقّل ----------
 const NAV=[['hay','grid','حيّي'],['city','city','المدينة'],['chal','word','التحدي'],['rank','trophy','الترتيب'],['me','user','حسابي']];
@@ -82,14 +82,14 @@ function render(){
   const v=$('#views'); v.innerHTML='';
   const showCanvas = tab==='hay' || (tab==='city');
   ['#fBuild','#fHelp','#fMove'].forEach(id=>$(id).style.display=(tab==='hay'&&visit==null)||(tab==='city'&&aminMode)?'flex':'none');
-  $('#fHelp').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fMove').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fPlant').style.display=tab==='hay'&&visit==null?'flex':'none'; if(!(tab==='hay'&&visit==null)&&plantMode) endPlant();
+  $('#fHelp').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fMove').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fPlant').style.display=tab==='hay'&&visit==null?'flex':'none'; $('#fField').style.display=tab==='hay'&&visit==null?'flex':'none'; if(!(tab==='hay'&&visit==null)&&fieldMode) endField(); if(!(tab==='hay'&&visit==null)&&plantMode) endPlant();
   if(tab==='hay'){ R.setScene({type:'hay',sid:visit??S().me,own:visit==null}); }
   else if(tab==='city'){ const c=E.city(me().city); R.setScene({type:'city',cid:c.id}); cityOverlay(v,c); }
   else { const d=document.createElement('div'); d.className='view on'; v.appendChild(d); ({chal:chalView,rank:rankView,me:meView})[tab](d); }
   updCollect();
 }
 U.render=render;
-function updCollect(){ const s=me(); const n=tab==='hay'&&visit==null?s.bld.filter(b=>E.ready(s,b)).length:0; $('#fCollect').style.display=n>1?'flex':'none'; }
+function updCollect(){ const s=me(); const n=tab==='hay'&&visit==null?s.bld.filter(b=>E.ready(s,b)).length+E.ripeFields(s):0; $('#fCollect').style.display=n>1?'flex':'none'; }
 
 // ---------- لمس المشهد ----------
 const cv=$('#cv'); R.init(cv); R.onAssets=()=>{ if(tab==='hay'&&!$('#sheet').classList.contains('on')) return; }; R.preload();
@@ -110,6 +110,8 @@ function tap(x,y){
     if(h.kind==='plot'||h.kind==='cbld'||h.kind==='need') return cityTap(h);
     if(visit!=null){ if(h.kind==='bld') bldInfo(E.st(visit),h.b,true); return; }
     const s=me();
+    if(fieldMode){ const [gx,gy]=R.inv(x,y), fx=Math.floor(gx), fy=Math.floor(gy); const f=E.fieldAt(s,fx,fy); if(f&&f.k===fieldMode){ E.unplow(s,fx,fy); U.toast('شلت الحقل'); } else { const w=E.plow(s,fieldMode,fx,fy); if(w) return U.toast(w); const p=R.toScreen(fx+.5,fy+.5,4); R.burst(p[0],p[1],8); } E.save(); fieldBanner(); return; }
+    if(h.kind==='field'){ const f=h.f; if(E.fieldRipe(f)>=1){ const n=E.harvest(s,f); if(!n) return U.toast('المخزن ممتلئ من هذا المحصول ('+ar(E.STORE_MAX)+') — استعمله أو أرسله للمدينة'); const c=E.CROPS.find(c=>c.k===f.k); R.floatText(x,y-20,'+١ '+c.em); E.save(); render(); return; } return U.toast(E.CROPS.find(c=>c.k===f.k).n+' — ينضج بعد '+E.dur(E.DAY-(E.now()-f.t0))); }
     if(plantMode){ const [gx,gy]=R.inv(x,y); if(E.unplantAt(s,gx,gy)){ U.toast('شلت النبتة'); } else { const w=E.plant(s,plantMode,gx,gy); if(w) return U.toast(w); const p=R.toScreen(gx,gy,4); R.burst(p[0],p[1],8); } E.save(); plantBanner(); return; }
     if(h.kind==='bubble'){ const why=E.canAct(s); if(why) return U.toast(why); const r=E.collect(s,h.b); if(r.err) return U.toast(r.err); R.fly(x,y,...balPos(),Math.min(6,Math.ceil(r.amt)+1),()=>{},R.PRODUCT[h.b.n]); R.floatText(x,y-20,'+'+ar(r.amt)); U.toast('+'+ar(r.amt)+' '+E.T('curs')+(r.pt?' · +'+ar(r.pt)+' نقطة تحصيل اليوم':'')); E.save(); hud(); updCollect(); nextStep(); return; }
     if(h.kind==='bld'){ if(moveMode) return pickMove(h.b); bldInfo(s,h.b,false); return; }
@@ -137,7 +139,7 @@ function needSheet(c,n){ const d=E.CITYN[n]; if(!d) return; const why=E.cityCan(
   if(d.hreq.length) rows.push('<div class="card" style="margin-bottom:8px"><b>من الأحياء</b>'+d.hreq.map(([x,p])=>{ const have=E.pctWith(c,x); return '<span>'+(have>=p?'✓ ':'✗ ')+esc(E.bn(x))+' في '+ar(p)+'٪ من الأحياء (الآن '+ar(have)+'٪)</span>'; }).join('')+'</div>');
   U.sheet('🏗️ '+E.bn(n),'<p class="muted" style="margin-top:0">'+esc(d.why)+(d.perk?' — <b>'+esc(d.perk)+'</b>':'')+'</p>'+rows.join('')+'<p style="font-weight:700;color:'+(why?'#9C3A2B':'#2F6B57')+'">'+(why?'الآن: '+esc(why):'جاهز — بانتظار قرار أمين المدينة')+'</p>'); }
 function balPos(){ const r=$('#hudBal').getBoundingClientRect(), c=cv.getBoundingClientRect(); return [r.left-c.left+10, r.top-c.top+10]; }
-$('#fCollect').onclick=()=>{ const s=me(); const why=E.canAct(s); if(why) return U.toast(why); const r=E.collectAll(s); if(!r.amt) return U.toast('بلغت حد السوق اليوم أو لا شيء ناضج'); const c=cv.getBoundingClientRect(); R.fly(c.width/2,c.height/2,...balPos(),6); U.toast('+'+ar(r.amt)+' '+E.T('curs')); E.save(); render(); };
+$('#fCollect').onclick=()=>{ const s=me(); const why=E.canAct(s); if(why) return U.toast(why); const r=E.collectAll(s); if(!r.amt&&!r.h) return U.toast('بلغت حد السوق اليوم أو لا شيء ناضج'); const c=cv.getBoundingClientRect(); if(r.amt) R.fly(c.width/2,c.height/2,...balPos(),6); U.toast((r.amt?'+'+ar(r.amt)+' '+E.T('curs'):'')+(r.h?(r.amt?' · ':'')+'🧺 حصدت '+ar(r.h)+' حقل':'')); E.save(); render(); };
 
 // ---------- قائمة البناء ----------
 const CATS=['الكل','موارد','صناعة','بنية','زراعة','سكن','خدمة','مرفق'];
@@ -169,7 +171,7 @@ function bldPreview(def){
 $('#fBuild').onclick=()=>{ if(tab==='city'&&aminMode) return cityBuildMenu(); buildMenu(); };
 
 // وضع المكان
-function startPlace(def,mv){ if(plantMode) endPlant(); const s=me(); const f=E.freeSpot(s,def.sz,def.n)||[0,0]; const why=E.whyNot(s,f[0],f[1],def.sz,mv,def.n); R.setGhost({def,sz:def.sz,x:f[0],y:f[1],ok:!why,why,move:mv}); updPlace();
+function startPlace(def,mv){ if(plantMode) endPlant(); if(fieldMode) endField(); const s=me(); const f=E.freeSpot(s,def.sz,def.n)||[0,0]; const why=E.whyNot(s,f[0],f[1],def.sz,mv,def.n); R.setGhost({def,sz:def.sz,x:f[0],y:f[1],ok:!why,why,move:mv}); updPlace();
   $('#placeBar').style.display='flex'; $('#fBuild').style.display='none'; $('#banner').style.display='block'; $('#banner').textContent=mv?'اختر المكان الجديد للمبنى ثم اضغط ✓':'اضغط على الأرض لتختار مكان '+E.bn(def.n); }
 function placeAt(x,y){ const g=R.ghost(); if(!g) return; g.x=x; g.y=y; g.why=E.whyNot(me(),x,y,g.sz,g.move,g.def.n); g.ok=!g.why; updPlace(); }
 function updPlace(){ const g=R.ghost(); $('#placeTxt').textContent=g.ok?(g.move?'نقل '+E.bn(g.def.n):E.bn(g.def.n)+' — '+fmt(g.def.p)):(g.why||'المكان مشغول'); $('#placeOk').disabled=!g.ok; }
@@ -179,7 +181,7 @@ $('#placeOk').onclick=()=>{ const g=R.ghost(), s=me(); let w;
   if(g.move){ w=E.startMove(s,g.move,g.x,g.y); if(!w) U.toast('فريق النقل يحمل '+E.bn(g.move.n)+' لمكانه الجديد'); }
   else { w=E.startBuild(s,g.def,g.x,g.y); if(!w){ U.toast('بدأ البنّاء: '+E.bn(g.def.n)); const p=R.toScreen(g.x+g.sz/2,g.y+g.sz/2,10); R.burst(p[0],p[1],14); } }
   if(w) return U.toast(w); cancelPlace(); E.save(); render(); };
-$('#fMove').onclick=()=>{ if(plantMode) endPlant(); moveMode=!moveMode; $('#banner').style.display=moveMode?'block':'none'; $('#banner').textContent='اضغط المبنى الذي تريد نقله — النقل '+ar(S().set.moveCost)+'٪ من سعره (أقل شيء ٥) وربع مدة بنائه'; };
+$('#fMove').onclick=()=>{ if(plantMode) endPlant(); if(fieldMode) endField(); moveMode=!moveMode; $('#banner').style.display=moveMode?'block':'none'; $('#banner').textContent='اضغط المبنى الذي تريد نقله — النقل '+ar(S().set.moveCost)+'٪ من سعره (أقل شيء ٥) وربع مدة بنائه'; };
 function pickMove(b){ moveMode=false; if(b.st!=='done') return U.toast('المبنى غير جاهز للنقل'); startPlace(E.HAYN[b.n],b); }
 
 function bldInfo(s,b,ro){
@@ -187,7 +189,7 @@ function bldInfo(s,b,ro){
   let st=''; if(b.st==='build') st='<span class="tag t-wait">يُبنى — باقي '+E.dur(b.t1-E.now())+'</span>'; else if(b.st==='move') st='<span class="tag t-wait">يُنقل — باقي '+E.dur(b.t1-E.now())+'</span>'; else if(b.st==='up') st='<span class="tag t-wait">يُطوَّر ويكبَر — باقي '+E.dur(b.t1-E.now())+'</span>';
   else if(def.inc){ const r=E.ripe(s,b); st='<div class="row"><span class="small">الدخل ينضج</span><div class="cbar" style="flex:1"><i style="width:'+Math.round(r*100)+'%;background:var(--gr)"></i></div><span class="small">'+(r>=1?'جاهز!':E.dur(E.DAY-(E.now()-b.cyc)))+'</span></div>'; }
   U.sheet(E.bn(b.n), '<div class="card">'+st+'<p style="margin:0">'+esc(def.why)+'</p>'+(def.perk?'<span class="tag t-ok">'+esc(def.perk)+'</span>':'')+
-   '<div class="kv"><b>الدخل</b><span>'+(def.inc?ar(E.incOf(s,b))+' '+E.T('curs')+' كل يوم':'لا دخل')+'</span><b>استهلاك الكهرباء</b><span>'+ar(def.cons)+'</span><b>نقاط</b><span>+'+ar(def.pts)+'</span>'+(E.isAgri(b.n)?'<b>المستوى</b><span>'+['أساسي','مطوَّر','مطوَّر مرتين'][b.up||0]+' ('+ar(b.sz)+'×'+ar(b.sz)+')</span>':'')+(first!=null?'<b>أول من بناه</b><span>حي '+ar(E.st(first).hay)+' في مدينة '+esc(E.city(s.city).name)+'</span>':'')+'</div>'+
+   '<div class="kv"><b>الدخل</b><span>'+(def.inc?ar(E.incOf(s,b))+' '+E.T('curs')+' كل يوم':'لا دخل')+'</span><b>استهلاك الكهرباء</b><span>'+ar(def.cons)+'</span><b>نقاط</b><span>+'+ar(def.pts)+'</span>'+((b.n==='محل فواكه وخضار'||b.n==='مخبز'||/حضيرة/.test(b.n))?'<b>من المخزن</b><span>'+({'محل فواكه وخضار':'+٢ مقابل ٢ خضار أو فواكه','مخبز':'+١ مقابل ٢ قمح'}[b.n]||'+١ مقابل ١ برسيم')+(E.feedBonus(s,b)?' ✓ متوفر':' — غير متوفر')+'</span>':'')+(E.isAgri(b.n)?'<b>المستوى</b><span>'+['أساسي','مطوَّر','مطوَّر مرتين'][b.up||0]+' ('+ar(b.sz)+'×'+ar(b.sz)+')</span>':'')+(first!=null?'<b>أول من بناه</b><span>حي '+ar(E.st(first).hay)+' في مدينة '+esc(E.city(s.city).name)+'</span>':'')+'</div>'+
    (ro?'':'<div class="row">'+(E.ready(s,b)?'<button class="b-gr" id="bCol">💰 حصّل '+ar(E.incOf(s,b))+'</button>':'')+(b.st==='done'?'<button class="b-line" id="bMv">⇄ انقله ('+fmt(Math.max(5,Math.round(def.p*S().set.moveCost/100)))+')</button>':'')+(E.isAgri(b.n)&&b.st==='done'&&(b.up||0)<2?'<button class="b-line" id="bUp">⬆️ طوّره وكبّره ('+fmt(E.upCost(b))+')</button>':'')+'</div>'+(E.isAgri(b.n)&&b.st==='done'&&(b.up||0)<2?'<p class="small muted" style="margin:6px 0 0">التطوير يكبّره مربعاً ويزيد دخله نصف دخله الأصلي ونقاطه النصف.</p>':''))+'</div>', x=>{
     const c=x.querySelector('#bCol'); if(c) c.onclick=()=>{ const r=E.collect(s,b); U.toast(r.err||('+'+ar(r.amt)+' '+E.T('curs'))); E.save(); U.close(); render(); };
     const u=x.querySelector('#bUp'); if(u) u.onclick=()=>{ const w=E.upgrade(s,b); if(w) return U.toast(w); U.toast('البنّاؤون يطوّرون '+E.bn(b.n)); E.save(); U.close(); render(); };
@@ -206,10 +208,23 @@ R.onEdge=(kind,hs)=>{ cv.style.transition='opacity .25s'; cv.style.opacity='.35'
 // الزرع الحر: يختار النبتة ثم يضغط على الأرض ليزرعها، والضغط على نبتة يشيلها
 function endPlant(){ plantMode=null; $('#fPlant').classList.remove('on'); $('#banner').style.display='none'; }
 function plantBanner(){ const p=E.PLANTS.find(x=>x.k===plantMode); if(!p) return; $('#banner').style.display='block'; $('#banner').textContent=p.em+' اضغط على الأرض لتزرع '+p.n+' — باقي '+ar(E.plantLeft(me(),p.k))+' · اضغط النبتة لتشيلها · اضغط 🌷 للإنهاء'; }
-$('#fPlant').onclick=()=>{ if(plantMode) return endPlant(); cancelPlace(); const s=me();
+$('#fPlant').onclick=()=>{ if(plantMode) return endPlant(); if(fieldMode) endField(); cancelPlace(); const s=me();
   U.sheet('ازرع ووزّع في حيّك','<p class="muted" style="margin-top:0">وزّع الزرع حيث تحب في أرضك (خارج الشوارع والمباني). زينة فقط، ما تغيّر الدخل ولا النقاط.</p>'+E.PLANTS.map(p=>{ const ok=E.has(s,p.by), left=E.plantLeft(s,p.k);
     return '<div class="card" style="margin-bottom:8px;flex-direction:row;align-items:center;gap:10px"><span style="font-size:28px">'+p.em+'</span><span style="flex:1"><b>'+p.n+'</b><span class="small muted" style="display:block">'+(ok?'باقي '+ar(left)+' من '+ar(p.q):'يُفتح بعد بناء «'+esc(E.bn(p.by))+'»')+'</span></span>'+(ok?'<button class="b-gr" data-k="'+p.k+'"'+(left<=0?' disabled':'')+'>ازرع</button>':'')+'</div>'; }).join(''),
     b=>b.querySelectorAll('[data-k]').forEach(x=>x.onclick=()=>{ plantMode=x.dataset.k; U.close(); $('#fPlant').classList.add('on'); plantBanner(); })); };
+// حقول الأطراف والمخزن
+function endField(){ fieldMode=null; $('#fField').classList.remove('on'); $('#banner').style.display='none'; }
+function fieldBanner(){ const c=E.CROPS.find(x=>x.k===fieldMode); if(!c) return; const s=me(); $('#banner').style.display='block'; $('#banner').textContent=c.em+' اضغط مربعاً في أطراف الحي لتحرثه '+c.n+' ('+ar(E.PLOW)+' دينار) — حقولك '+ar((s.fields||[]).length)+' من '+ar(E.fieldCap(s))+' · اضغط حقل '+c.n+' لتشيله · اضغط 🌾 للإنهاء'; }
+function fieldSheet(){ const s=me(), st=E.store(s), cap=E.fieldCap(s); const food=E.foodOf(s);
+  U.sheet('حقول الأطراف والمخزن','<p class="muted" style="margin-top:0">احرث حقولك حول الحي بطريقتك (خارج الطريق المحيط). كل حقل ينضج كل يوم ويُحصد للمخزن: الغذاء لمحل الفواكه والمخبز والمدينة، والبرسيم علف للحيوانات.</p>'+
+   '<div class="card" style="margin-bottom:8px"><div class="kv"><b>حقولك</b><span>'+ar((s.fields||[]).length)+' من '+ar(cap)+(cap?'':' — ابنِ مبنى زراعياً أولاً')+'</span><b>ناضج الآن</b><span>'+ar(E.ripeFields(s))+'</span></div></div>'+
+   E.CROPS.map(c=>{ const ok=E.cropOpen(s,c.k); const use={wheat:'غذاء: للمخبز (+١ لكل ٢) وللمدينة',veg:'غذاء: لمحل الفواكه والخضار (+٢ لكل ٢) وللمدينة',fruit:'غذاء: لمحل الفواكه والخضار وللمدينة',fodder:'علف: للحظائر (+١ لكل وحدة)'}[c.k];
+    return '<div class="card" style="margin-bottom:8px;flex-direction:row;align-items:center;gap:10px"><span style="font-size:28px">'+c.em+'</span><span style="flex:1"><b>'+c.n+' — في المخزن '+ar(st[c.k])+'</b><span class="small muted" style="display:block">'+(ok?use:'يُفتح بـ«'+c.by.map(n=>esc(E.bn(n))).join('» أو «')+'»')+'</span></span>'+(ok&&cap?'<button class="b-gr" data-k="'+c.k+'">احرث</button>':'')+'</div>'; }).join('')+
+   '<div class="row"><button class="b-line" id="fdHarv"'+(E.ripeFields(s)?'':' disabled')+'>🧺 احصد الناضج</button><button class="b-gr" id="fdSend"'+(food?'':' disabled')+'>🚚 أرسل الغذاء للمدينة (+'+ar(food)+' للصندوق)</button></div>',
+   b=>{ b.querySelectorAll('[data-k]').forEach(x=>x.onclick=()=>{ if(plantMode) endPlant(); fieldMode=x.dataset.k; U.close(); $('#fField').classList.add('on'); fieldBanner(); });
+     b.querySelector('#fdHarv').onclick=()=>{ const n=E.harvest(s); U.toast(n?'🧺 حصدت '+ar(n)+' حقل':'المخزن ممتلئ'); E.save(); U.close(); render(); };
+     b.querySelector('#fdSend').onclick=()=>{ const why=E.canAct(s); if(why) return U.toast(why); const n=E.sendFood(s); U.toast('🚚 وصل '+ar(n)+' '+E.T('curs')+' لصندوق مدينة '+E.city(s.city).name); E.save(); U.close(); render(); }; }); }
+$('#fField').onclick=()=>{ if(fieldMode) return endField(); cancelPlace(); fieldSheet(); };
 function helpsSheet(){ const s=me(), h=s.helps, now=E.now();
   const sp=h.speed, ex=h.extra;
   const card=(icn,name,desc,state,btn,used)=>'<div class="help'+(used?' used':'')+'"><div class="ic">'+icn+'</div><div style="flex:1;display:flex;flex-direction:column;gap:4px"><b>'+name+'</b><span class="small muted">'+desc+'</span><span class="small">'+state+'</span>'+(btn||'')+'</div></div>';
