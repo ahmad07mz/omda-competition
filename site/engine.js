@@ -85,7 +85,10 @@ function newState(){
   // ترتيب قطع الأحياء على خريطة المدينة
   S.cities.forEach(c=>{ c.plots = S.st.filter(s=>s.city===c.id).map(s=>s.id); });
   const me = S.st[S.me]; me.ai=false;
-  me.notif.push({pr:3,kind:'welcome',title:'أهلاً بالعمدة',body:'استلمت أرضك خلاء. ابدأ ببئر الماء والكسارة — أول دخلٍ لحيّك. وكل دينار تكسبه من حلقتك يبني حيّك.',btn:'يا الله نبدأ'});
+  me.notif.push({pr:3,kind:'welcome',title:'أهلاً بالعمدة',body:'استلمت أرضك خلاء. ابدأ ببئر الماء والكسارة — أول دخلٍ لحيّك. وكل دينار تكسبه من حلقتك يبني حيّك.',btn:'يا الله نبدأ'});  me.notif.push({pr:3,kind:'welcome',title:'أهلاً بالعمدة',body:'استلمت أرضك خلاء. ابدأ ببئر الماء والكسارة — أول دخلٍ لحيّك. وكل دينار تكسبه من حلقتك يبني حيّك.',btn:'يا الله نبدأ'});
+  if(window.OMDA_MODE==='teacher'){ // نسخة المعلمين: تبدأ من أول البناء، وأنت عمدة الحي وأمين المدينة معاً، برصيد للحي ورصيد للمدينة
+    const c=S.cities[me.city]; c.woke=S.t; c.amin=me.id; c.hadAmin=true; c.termEnd=null; c.electAt=null; c.fund=5000; me.bal=5000; S.set.thieves=true;
+    me.notif=[{pr:3,kind:'welcome',title:'أهلاً بك في نسخة المعلمين',body:'أنت عمدة حي '+ar(me.hay)+' وأمين مدينة '+c.name+' معاً. رصيد حيّك ٥٠٠٠ ورصيد صندوق المدينة ٥٠٠٠، والأرض خلاء من البداية. ابنِ حيّك من «ابنِ»، وادخل «المدينة» ثم «🔑 الأمانة» لتبني للمدينة وتصمّمها وتوسّعها وتؤمّنها. أدوات السرعة في الشريط العلوي (×٦٠، ×٦٠٠، اليوم التالي)، وزر «💰 +١٠٠٠٠» يزيد رصيدك.',btn:'نبدأ'}]; }
   return S;
 }
 
@@ -95,10 +98,11 @@ let S = null;
 E.D=D; E.ar=ar; E.fmt=fmt; E.HOUR=HOUR; E.DAY=DAY; E.MIN=MIN; E.LEVELS=LEVELS; E.WD=WD; E.ITEMS=ITEMS; E.QUESTS=QUESTS;
 E.HAYN=HAYN; E.CITYN=CITYN; E.INFRA=INFRA; E.CITY_STAGES=CITY_STAGES; E.GRID=GRID;
 E.get = ()=>S;
-E.load = ()=>{ try{ const j=localStorage.getItem('omda-demo-v4'); if(j){ S=JSON.parse(j); if(S.set&&S.set.thieves===undefined) S.set.thieves=true; E.fixStreets(); return; } }catch(e){} S=newState(); };
+const SKEY=window.OMDA_MODE==='teacher'?'omda-teacher-v1':'omda-demo-v4';
+E.load = ()=>{ try{ const j=localStorage.getItem(SKEY); if(j){ S=JSON.parse(j); if(S.set&&S.set.thieves===undefined) S.set.thieves=true; E.fixStreets(); return; } }catch(e){} S=newState(); };
 // أي مبنى قديم واقف على شارع يُنقل مجاناً إلى منطقة بناء
 E.fixStreets = ()=>{ for(const s of S.st){ for(const b of s.bld){ if(!b.sz||b.x<0) continue; let bad=false; for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) if(E.isStreet(s,b.x+i,b.y+j)) bad=true; if(E.needsRoad(b.n)&&!E.onRoad(s,b.x,b.y,b.sz)) bad=true; if(bad){ const ox=b.x, oy=b.y; b.x=-99; b.y=-99; const f=E.freeSpot(s,b.sz,b.n); if(f){ b.x=f[0]; b.y=f[1]; } else { b.x=ox; b.y=oy; } } } } };
-E.save = ()=>{ try{ localStorage.setItem('omda-demo-v4', JSON.stringify(S)); }catch(e){} };
+E.save = ()=>{ try{ localStorage.setItem(SKEY, JSON.stringify(S)); }catch(e){} };
 E.reset = ()=>{ S=newState(); E.save(); };
 E.now = ()=>S.t;
 E.dayOf = t=>Math.floor(t/DAY);
@@ -410,18 +414,22 @@ E.cityCan = (c,def)=>{
 };
 E.cityBuild = (c,def,opt={})=>{ const w=E.cityCan(c,def); if(w) return w; let lot=-1;
   if(def.sz){ E.ensureLots(c); const free=E.freeLots(c); if(!free.length) return 'لا أرض فارغة في المدينة'; lot=free.includes(opt.lot)?opt.lot:free[0]; }
-  const col=DS.bcol.some(x=>x.k===opt.col)&&E.canColor(def.n)?opt.col:''; c.fund-=def.p; const pos=def.sz?cityFreeSpot(c,def.sz):[-1,-1];
+  const col=DS.bcol.some(x=>x.k===opt.col)&&E.canColor(def.n)&&!E.designWhy(c)?opt.col:''; c.fund-=def.p; const pos=def.sz?cityFreeSpot(c,def.sz):[-1,-1];
   const b={uid:S.seq++,n:def.n,st:'build',t0:S.t,t1:S.t+def.h*HOUR,x:pos[0],y:pos[1],sz:def.sz,lot,col}; c.bld.push(b); if(def.sz) clearDecoUnder(c,b);
   E.news('مدينة '+c.name+' بدأت بناء '+E.bn(def.n),c.id); return ''; };
 // ---------- تصميم المدينة: يتحكم فيه أمين المدينة خلال فترته (ورقة «تصميم المدينة» في الإكسل) ----------
 const DS=D.design; E.DS=DS;
 E.isAminOf = (c,s)=>!!c&&!!s&&c.amin===s.id;
+// كل إضافة مربوطة بمرحلة المدينة وبمبنى تشترطه (من الإكسل): يرجع سبب المنع أو ''
+E.cityHas = (c,n)=>c.bld.some(b=>b.n===n&&b.st==='done');
+E.gateWhy = (c,st,breq)=>{ if(st&&E.cityStage(c)<st) return 'يُفتح في مرحلة «'+CITY_STAGES[st]+'» — المدينة الآن «'+CITY_STAGES[Math.max(0,E.cityStage(c))]+'»'; if(breq&&!E.cityHas(c,breq)) return 'ابنِ للمدينة أولاً: '+E.bn(breq); return ''; };
+E.designWhy = c=>E.gateWhy(c,D.design.req.st,D.design.req.b);
 const notAmin = (c,s)=>c.amin==null?'لا يوجد أمين للمدينة الآن — التصميم بيد الأمين بعد انتخابه':(c.amin!==s.id?'التصميم لأمين المدينة وحده خلال فترته':'');
 E.design = c=>{ c.design=c.design||{}; DS.styles.forEach(st=>{ if(!st.opts.some(o=>o.k===c.design[st.k])) c.design[st.k]=st.opts[0].k; }); return c.design; };
 E.dOpt = (c,k)=>{ const st=DS.styles.find(x=>x.k===k); const v=E.design(c)[k]; return st.opts.find(o=>o.k===v)||st.opts[0]; };
-E.setStyle = (c,s,k,v)=>{ const w=notAmin(c,s); if(w) return w; const st=DS.styles.find(x=>x.k===k), o=st&&st.opts.find(x=>x.k===v); if(!o) return 'خيار غير معروف';
+E.setStyle = (c,s,k,v)=>{ const w=notAmin(c,s)||E.designWhy(c); if(w) return w; const st=DS.styles.find(x=>x.k===k), o=st&&st.opts.find(x=>x.k===v); if(!o) return 'خيار غير معروف';
   if(E.design(c)[k]===v) return ''; c.design[k]=v; c.design.theme=null; c.design.set=true; E.news('🎨 أمين مدينة '+c.name+' غيّر '+st.n+' إلى «'+o.n+'»',c.id); return ''; };
-E.setTheme = (c,s,k)=>{ const w=notAmin(c,s); if(w) return w; const t=DS.themes.find(x=>x.k===k); if(!t) return 'قالب غير معروف';
+E.setTheme = (c,s,k)=>{ const w=notAmin(c,s)||E.designWhy(c); if(w) return w; const t=DS.themes.find(x=>x.k===k); if(!t) return 'قالب غير معروف';
   Object.assign(E.design(c),t.v,{theme:k,set:true}); E.news('🎨 أمين مدينة '+c.name+' طبّق قالب «'+t.n+'» على المدينة',c.id); return ''; };
 // أراضي المشاريع: لكل مبنى ذي مساحة أرض (b.lot)، والقديم يأخذ الأراضي بالترتيب
 E.ensureLots = c=>{ const x=E.cx(c); const used=new Set(c.bld.filter(b=>b.sz&&b.lot>=0).map(b=>b.lot).concat(x.park,x.lake)); let i=0; c.bld.forEach(b=>{ if(!b.sz||b.lot>=0) return; while(used.has(i)) i++; b.lot=i; used.add(i); }); };
@@ -431,17 +439,17 @@ function clearDecoUnder(c,b){ const f=E.footprint(c,b); if(!f||!c.deco) return; 
 const NOCOL=['سلل مهملات','صناديق بريد','لوحة إعلانات','نافورة','منتزهات','ملاعب','كورنيش البحر','ميناء الصيد','ملاهي','مطار'];
 E.canColor = n=>!NOCOL.includes(n)&&!!(E.CITYN[n]&&E.CITYN[n].sz);
 E.moveCost = (c,b)=>Math.max(5,Math.round(E.CITYN[b.n].p*DS.movePct/100));
-E.cityMove = (c,s,b,lot)=>{ const w=notAmin(c,s); if(w) return w; if(!b.sz) return 'هذا المبنى لا يحتاج أرضاً'; if(b.st!=='done') return 'انتظر اكتمال البناء ثم انقله';
+E.cityMove = (c,s,b,lot)=>{ const w=notAmin(c,s)||E.designWhy(c); if(w) return w; if(!b.sz) return 'هذا المبنى لا يحتاج أرضاً'; if(b.st!=='done') return 'انتظر اكتمال البناء ثم انقله';
   if(!E.freeLots(c).includes(lot)) return 'هذه الأرض مشغولة — اختر أرضاً فارغة'; const k=E.moveCost(c,b); if(c.fund<k) return 'ينقص الصندوق '+E.fmt(k-c.fund)+' للنقل';
   c.fund-=k; b.lot=lot; clearDecoUnder(c,b); E.news('📍 أمين مدينة '+c.name+' نقل '+E.bn(b.n)+' لأرض جديدة',c.id); return ''; };
-E.cityRecolor = (c,s,b,col)=>{ const w=notAmin(c,s); if(w) return w; if(!DS.bcol.some(x=>x.k===col)) return 'لون غير معروف'; if(!E.canColor(b.n)) return E.bn(b.n)+' ساحة مفتوحة بلا واجهات تُلوَّن'; if((b.col||'')===col) return '';
+E.cityRecolor = (c,s,b,col)=>{ const w=notAmin(c,s)||E.designWhy(c); if(w) return w; if(!DS.bcol.some(x=>x.k===col)) return 'لون غير معروف'; if(!E.canColor(b.n)) return E.bn(b.n)+' ساحة مفتوحة بلا واجهات تُلوَّن'; if((b.col||'')===col) return '';
   const k=b.st==='build'?0:E.moveCost(c,b); if(c.fund<k) return 'ينقص الصندوق '+E.fmt(k-c.fund)+' لتغيير اللون'; c.fund-=k; b.col=col; E.news('🎨 '+E.bn(b.n)+' في مدينة '+c.name+' بلون جديد',c.id); return ''; };
 // الزينة: قطع على أراضي المدينة فقط، تُدفع من الصندوق، بحد يزيد بالمراحل
 E.decoCap = c=>DS.cap[0]+DS.cap[1]*Math.max(1,E.cityStage(c));
 E.decoWhere = (c,x,z)=>{ const lay=E.cityLayout(c); E.ensureLots(c); const i=lay.lots.findIndex(([lx,lz])=>x>lx+.12&&x<lx+2.88&&z>lz+.12&&z<lz+2.88); if(i<0) return 'ضع الزينة داخل أرض من أراضي المدينة، لا على الطريق';
   if(E.cx(c).lake.includes(i)) return 'هذه بحيرة — ضع الزينة على الشاطئ في أرض أخرى'; const b=c.bld.find(q=>q.sz&&q.lot===i); if(b){ const f=E.footprint(c,b); if(x>f[0]-.1&&x<f[2]+.1&&z>f[1]-.1&&z<f[3]+.1) return 'هنا مبنى '+E.bn(b.n)+' — ضعها حوله'; }
   if((c.deco||[]).some(d=>Math.hypot(d.x-x,d.z-z)<.32)) return 'فيه قطعة زينة هنا'; return ''; };
-E.cityDecoAdd = (c,s,k,x,z)=>{ const w=notAmin(c,s); if(w) return w; const it=DS.deco.find(d=>d.k===k); if(!it) return 'قطعة غير معروفة'; c.deco=c.deco||[];
+E.cityDecoAdd = (c,s,k,x,z)=>{ const w=notAmin(c,s); if(w) return w; const it=DS.deco.find(d=>d.k===k); if(!it) return 'قطعة غير معروفة'; const gw=E.gateWhy(c,it.st,it.req); if(gw) return it.n+': '+gw; c.deco=c.deco||[];
   if(c.deco.length>=E.decoCap(c)) return 'بلغت حد الزينة ('+ar(E.decoCap(c))+') — يزيد ١٠ مع كل مرحلة جديدة للمدينة، أو أزل قطعة'; if(c.fund<it.p) return 'ينقص الصندوق '+E.fmt(it.p-c.fund)+' لشراء '+it.n;
   const ww=E.decoWhere(c,x,z); if(ww) return ww; c.fund-=it.p; c.deco.push({k,x:+x.toFixed(2),z:+z.toFixed(2)}); return ''; };
 E.cityDecoDel = (c,s,x,z)=>{ if(notAmin(c,s)) return false; const i=(c.deco||[]).findIndex(d=>Math.hypot(d.x-x,d.z-z)<.3); if(i<0) return false; c.deco.splice(i,1); return true; };
@@ -454,6 +462,7 @@ E.expDone = (c,k)=>{ const x=E.cx(c), e=EXP[k]; return Array.isArray(x[k])?x[k].
 E.expWhy = (c,s,k)=>{ const w=notAmin(c,s); if(w) return w; const e=EXP[k], x=E.cx(c); if(!e) return 'توسعة غير معروفة';
   if(E.expDone(c,k)) return Array.isArray(x[k])?'بلغت '+e.n+' حدها ('+ar(e.max)+' أراضٍ)':'تمت من قبل';
   if(e.req&&!x[e.req]) return 'تحتاج أولاً: '+EXP[e.req].n;
+  const gw=E.gateWhy(c,e.st,e.breq); if(gw) return gw;
   if(Array.isArray(x[k])&&E.spareLots(c)<1) return 'الأراضي الفارغة بالكاد تكفي مباني المدينة الباقية — وسّع المدينة أولاً («'+EXP.big.n+'»)';
   const p=E.expPrice(c,k); if(c.fund<p) return 'ينقص الصندوق '+E.fmt(p-c.fund)+' — '+e.n+' بـ'+E.fmt(p); return ''; };
 // تغيّر الشبكة (شوارع أو مساحة): المباني تبقى بأرقام أراضيها، والزينة تنتقل مع أرضها
@@ -468,25 +477,31 @@ E.cityExpand = (c,s,k,lot)=>{ const w=E.expWhy(c,s,k); if(w) return w; const e=E
 const SEC=D.security; E.SEC=SEC; const SECR=Object.fromEntries(SEC.routes.map(r=>[r.k,r])); E.SECR=SECR;
 E.sec = c=>{ c.sec=c.sec||{}; const x=c.sec; x.fixed=x.fixed||{}; x.known=x.known||{}; x.thefts=x.thefts||[]; return x; };
 E.secOpen = c=>SEC.routes.filter(r=>!E.sec(c).fixed[r.k]);
-E.secSafe = c=>!E.secOpen(c).length;
+E.secSafe = c=>!E.secOpen(c).length&&!!E.sec(c).towers;
+E.secPct = c=>E.sec(c).towers?SEC.towers.pct:SEC.pct;
+E.towerWhy = (c,s)=>{ const w=s?notAmin(c,s):''; if(w) return w.replace('التصميم','الأمن'); if(E.sec(c).towers) return 'بُنيت من قبل'; const gw=E.gateWhy(c,SEC.towers.st,''); if(gw) return gw;
+  if(E.sec(c).fixed.wall!=='wall') return 'تُبنى على السور: سدّ «أطراف المدينة» بـ«'+SEC.towers.req+'» أولاً'; if(c.fund<SEC.towers.p) return 'ينقص الصندوق '+E.fmt(SEC.towers.p-c.fund); return ''; };
+E.secTowers = (c,s)=>{ const w=E.towerWhy(c,s); if(w) return w; c.fund-=SEC.towers.p; E.sec(c).towers=true; E.news('🗼 أمين مدينة '+c.name+' بنى '+SEC.towers.n+' على السور — السرقة صارت '+ar(SEC.towers.pct)+'٪ بدل '+ar(SEC.pct)+'٪',c.id);
+  if(E.secSafe(c)) E.news('🛡️ مدينة '+c.name+' صارت آمنة بالكامل — لا سرقات بعد اليوم',c.id); return ''; };
 E.secFixOf = (c,k)=>{ const f=E.sec(c).fixed[k]; return f?SECR[k].fix.find(x=>x.k===f):null; };
 E.secPending = c=>E.sec(c).thefts.find(t=>!t.inv)||null;
 E.thievesOn = c=>S.set.thieves!==false&&!!c.woke&&(c.amin!=null||c.termEnd!=null||!!c.hadAmin);
 function nightTheft(c,r){ if(!E.thievesOn(c)||c.fund<SEC.min) return; const x=E.sec(c); let open=E.secOpen(c); if(!open.length) return;
-  if(open.length>1) open=open.filter(o=>o.k!==x.last); const rt=open[Math.floor(r()*open.length)]; const amt=Math.max(1,Math.floor(c.fund*SEC.pct/100));
+  if(open.length>1) open=open.filter(o=>o.k!==x.last); const rt=open[Math.floor(r()*open.length)]; const amt=Math.max(1,Math.floor(c.fund*E.secPct(c)/100));
   c.fund-=amt; x.last=rt.k; x.thefts.unshift({id:S.seq++,day:E.dayOf(S.t),route:rt.k,amt,inv:!!x.known[rt.k]}); if(x.thefts.length>30) x.thefts.length=30;
   const kn=!!x.known[rt.k]; E.news('🚨 لصوص سرقوا '+ar(amt)+' من صندوق مدينة '+c.name+' الليلة — '+(kn?'من «'+rt.n+'» المكشوف الذي لم يُسدّ بعد':'الطريقة مجهولة، والمباحث تقدر تكشفها'),c.id);
-  E.cmail(c,{cat:'theft',title:'🚨 سرقة من صندوق المدينة: '+ar(amt)+' '+E.T('cur'),body:'سرق اللصوص ١٠٪ من الصندوق الليلة. الأمين يقدر يدفع '+ar(SEC.detect)+' للمباحث لتكشف الطريقة وتعطيه حلاً يسدّها.'});
+  E.cmail(c,{cat:'theft',title:'🚨 سرقة من صندوق المدينة: '+ar(amt)+' '+E.T('cur'),body:'سرق اللصوص '+ar(E.secPct(c))+'٪ من الصندوق الليلة. الأمين يقدر يدفع '+ar(SEC.detect)+' للمباحث لتكشف الطريقة وتعطيه حلاً يسدّها.'});
   const a=c.amin!=null?S.st[c.amin]:null; if(a&&!a.ai) E.notify(a,{pr:2,kind:'theft',title:'🚨 سرقة من صندوق مدينتك',body:'سرق اللصوص '+ar(amt)+' '+E.T('cur')+' الليلة. افتح «🚨 أمن المدينة» وادفع للمباحث ('+ar(SEC.detect)+') لتعرف من أين دخلوا وكيف تسدّ الطريق.',btn:'تم'}); }
 E.secInvestigate = (c,s)=>{ const w=notAmin(c,s); if(w) return w.replace('التصميم','الأمن'); const t=E.secPending(c); if(!t) return 'لا توجد سرقة لم تُكشف';
   if(c.fund<SEC.detect) return 'ينقص الصندوق '+E.fmt(SEC.detect-c.fund)+' لأجرة المباحث'; c.fund-=SEC.detect; t.inv=true; E.sec(c).known[t.route]=true;
   E.news('🕵️ المباحث كشفت سرقة مدينة '+c.name+': اللصوص جاؤوا من «'+SECR[t.route].n+'»',c.id); return ''; };
 E.secFix = (c,s,k,fk)=>{ const w=notAmin(c,s); if(w) return w.replace('التصميم','الأمن'); const x=E.sec(c), rt=SECR[k]; if(!rt) return 'طريق غير معروف';
   if(x.fixed[k]) return 'هذا الطريق مؤمَّن من قبل'; if(!x.known[k]) return 'ادفع للمباحث أولاً لتكشف هذا الطريق'; const f=rt.fix.find(q=>q.k===fk); if(!f) return 'حل غير معروف';
+  if(f.req&&!E.cityHas(c,f.req)) return f.n+' يحتاج أن تبني المدينة أولاً: '+E.bn(f.req)+' — أو اختر الحل الآخر';
   if(c.fund<f.p) return 'ينقص الصندوق '+E.fmt(f.p-c.fund)+' — '+f.n+' بـ'+E.fmt(f.p); c.fund-=f.p; x.fixed[k]=fk;
   E.news('🛡️ أمين مدينة '+c.name+' سدّ «'+rt.n+'» بـ«'+f.n+'»',c.id);
   if(E.secSafe(c)) E.news('🛡️ مدينة '+c.name+' صارت آمنة بالكامل — لا سرقات بعد اليوم',c.id); return ''; };
-function aiSecurity(c,a){ if(E.secPending(c)) E.secInvestigate(c,a); for(const k of Object.keys(E.sec(c).known)){ if(E.sec(c).fixed[k]) continue; const f=[...SECR[k].fix].sort((p,q)=>p.p-q.p)[0]; if(c.fund>=f.p) E.secFix(c,a,k,f.k); } }
+function aiSecurity(c,a){ if(E.secPending(c)) E.secInvestigate(c,a); for(const k of Object.keys(E.sec(c).known)){ if(E.sec(c).fixed[k]) continue; const f=SECR[k].fix.find(q=>!q.req||E.cityHas(c,q.req)); if(f&&c.fund>=f.p) E.secFix(c,a,k,f.k); } if(!E.towerWhy(c,a)) E.secTowers(c,a); }
 function cityFreeSpot(c,sz){ const occ={}; c.bld.filter(b=>b.sz).forEach(b=>{for(let i=0;i<b.sz;i++)for(let j=0;j<b.sz;j++) occ[(b.x+i)+','+(b.y+j)]=1;});
   const C=[]; for(let y=0;y<=10-sz;y++)for(let x=0;x<=10-sz;x++) C.push([x,y,Math.hypot(x+sz/2-5,y+sz/2-5)]); C.sort((a,b)=>a[2]-b[2]);
   for(const [x,y] of C){ let ok=true; for(let i=0;i<sz&&ok;i++)for(let j=0;j<sz;j++) if(occ[(x+i)+','+(y+j)]) {ok=false;break;} if(ok) return [x,y]; } return [0,0]; }
